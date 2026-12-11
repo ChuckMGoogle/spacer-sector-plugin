@@ -1,6 +1,6 @@
 # LonerRPG Spacer — Obsidian Plugin Implementation Plan
 
-Status: draft, revised 2026-12-10. Supersedes the "converter" framing in [concept.md](concept.md); the goals there still apply.
+Status: draft, revised 2026-12-11. Supersedes the "converter" framing in [concept.md](concept.md); the goals there still apply.
 
 ## 1. What we are building
 
@@ -8,7 +8,7 @@ An Obsidian plugin for running a LonerRPG Spacer sector inside a vault:
 
 - **Generate** a new sector, using the same tables and dice as the web generator.
 - **Import** a sector JSON saved by the web generator (`format: "loner-spacer-sector"`, `version: 1`). This is one way only.
-- **Grow the sector during play:** discovered systems, extra orbits and hand-made content.
+- **Grow the sector during play:** discovered systems, extra orbits and hand-made content. A sector can also start empty and be explored hex by hex (§8.1).
 - **Draw maps** of sectors, subsectors, systems and worlds as SVG files.
 - **Query** the sector with Obsidian Bases.
 
@@ -103,8 +103,8 @@ Common to every note: `spacer_type`, `spacer_id`, `sector` (link; not on the sec
 
 | Note | Extra properties |
 |---|---|
-| sector | `sector_seed`, `threshold` |
-| subsector | none: `spacer_id` holds the letter |
+| sector | `sector_seed`, `threshold`, `exploration` (`true` for a sector that started empty; §8.1) |
+| subsector | `empty_hexes` (exploration sectors: list of sector hexes explored and found empty) |
 | system | `subsector` (link), `hex`, `subsector_hex` (`B 0503`), `star`, `star_kind`, `event`, `orbit_count` |
 | orbit | `system` (link), `hex`, `orbit`, `kind` (`rocky \| gas \| habitable \| belt \| derelict`), `map` (link, once drawn) |
 | habitable orbit | `civilization`, `feature` (either may also be added to any orbit) |
@@ -143,7 +143,8 @@ Generated links and embeds use full vault paths, so items with the same name nev
 
 | Command | Phase |
 |---|---|
-| Generate new sector (asks for name, threshold) | 1 |
+| Generate new sector (asks for name, threshold, and fully rolled or empty) | 1 |
+| Explore hex (exploration sectors: rolls whether an unexplored hex holds a system) | 1 |
 | Import sector JSON | 1 |
 | Rename (current note; cascades to placeholders and map labels) | 1 |
 | Edit system (star, star kind, event) | 1 |
@@ -163,6 +164,7 @@ Generated links and embeds use full vault paths, so items with the same name nev
 - **Into an existing sector:** fill gaps only. A name from the JSON is applied only where the vault still has a placeholder, and notes only where `## Notes` is empty.
   - Anything else that differs is listed in a report note (`Import report YYYY-MM-DD.md`) and left unchanged.
   - If the dice show it is a different sector, the import is refused.
+- **Into an exploration sector:** refused. The JSON is a fully rolled sector, so it would fill hexes that haven't been explored.
 
 ## 8. Emergent play
 
@@ -170,6 +172,28 @@ Generated links and embeds use full vault paths, so items with the same name nev
 - **Hand-made content:** **Add system** and **Add orbit** take values from a form and mark the notes `origin: custom`.
 - **Changed facts:** editing a property is all it takes, by hand or with Edit orbit. The summary, derived properties and the sector, subsector and system maps follow straight away; a world map follows when it is regenerated.
 - The sector, subsector and system maps are updated to show added systems and orbits.
+
+### 8.1 Exploration sectors
+
+A sector can start empty and be filled in by play, instead of being fully rolled at the start. Both kinds of sector work the same way once a system exists.
+
+- **Generate new sector** asks whether to roll the whole sector or start empty. An empty sector gets its sector note, 16 subsector notes and maps, no systems, and `exploration: true` on the sector note.
+- **Explore hex**, on a subsector note of an exploration sector, offers the hexes not yet explored. It rolls the occupancy d6 against the sector's `threshold`, as the generator does:
+  - **A system:** the plugin rolls it with `generateSystem` and creates its notes with `origin: discovered`, as Discover system here does.
+  - **Nothing:** the hex is added to the subsector's `empty_hexes`, so it is never rolled again. Removing a hex from that list by hand makes it unexplored again.
+- A hex counts as explored when it holds a system or is listed in `empty_hexes`. **Discover system here** and **Add system** still work in any hex not holding a system: the story can always put a system somewhere.
+- Rolls are live: nothing about an unexplored hex exists until it is explored. (A sector rolled in secret from its seed and revealed as it is explored is in the waiting room, §15.)
+- Fully rolled sectors have no unexplored hexes, so Explore hex isn't offered there.
+
+### 8.2 Your own dice
+
+Explore hex and Discover system here can take dice the player rolled, instead of rolling for them.
+
+- A dice dialog asks for each roll in turn, labelled with what it is for: occupancy, star, orbits (2d6), the kind of each orbit, a habitable world's planet type, civilization and feature, and the event. Each roll has a **Roll for me** button, and **Roll the rest** finishes with the plugin's dice.
+- The next label depends on the rolls so far (the orbit dice set the number of orbits; a habitable orbit adds three rolls). The dialog follows the generator's order of rolls, and a test checks that order against the vendored generator, so a generator update can't silently shift the labels.
+- Dice feed `generateSystem` through the scripted-dice source the plugin already uses to read the tables, so the generator copy stays unedited.
+- World size isn't a generator roll: it stays seeded from `sector_seed` and `spacer_id`, and can be changed with Edit orbit.
+- Generating or importing a whole sector always uses the plugin's dice.
 
 ## 9. SVG maps
 
@@ -181,8 +205,8 @@ General rules, so a zoom-and-pan map plugin can use the maps later:
 
 | Map | Created | Content |
 |---|---|---|
-| Sector | With the sector | 32×40 hex grid, subsector boundaries and labels, system markers coloured by star kind, names where set |
-| Subsector | With the sector | 8×10 grid, hex numbers, star glyph, system name or hex, world count |
+| Sector | With the sector | 32×40 hex grid, subsector boundaries and labels, system markers coloured by star kind, names where set; in an exploration sector, unexplored hexes shaded apart from explored ones |
+| Subsector | With the sector | 8×10 grid, hex numbers, star glyph, system name or hex, world count; unexplored hexes shaded as on the sector map |
 | System | With the sector | Linear orbit strip: star on the left, one slot per orbit with a glyph for each kind, orbit number and name |
 | World | On request | See §10 |
 | Gas giant | On request (phase 2) | Banded disc, colours seeded |
@@ -282,6 +306,7 @@ Users can copy and edit them. This requires an Obsidian version with the Bases c
    - Discover system, Add system and Add orbit
    - Sector, subsector and system maps
    - World maps on request (habitable and rocky)
+   - Exploration sectors and Explore hex (§8.1), and your own dice (§8.2)
 2. **More bodies:** gas giant and belt maps, and tuning of terrain palettes and size ranges.
 3. **Extras:**
    - moons
@@ -298,6 +323,8 @@ Users can copy and edit them. This requires an Obsidian version with the Bases c
 ## 15. Waiting room
 
 Possible features, not scheduled. Each waits until there is a need for it.
+
+- **Seeded exploration.** An exploration sector whose hexes are rolled in secret from `sector_seed` and revealed as they are explored, so the same seed always holds the same systems. Live rolls (§8.1) come first.
 
 - **Renumber orbits.** Deleting an orbit leaves a gap in the numbering, which is intended: an orbit number is a position around the star. A deliberate **Renumber orbits** command on a system note could close the gaps. It would:
   - rename the orbit notes still on placeholders and their map files;
