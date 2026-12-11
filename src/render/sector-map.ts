@@ -67,7 +67,18 @@ export function renderSectorMap(model: MapModel): string {
 			{ id: `system-${s.hex}`, "data-hex": s.hex, "data-star": s.starKind, "data-name": s.label, "data-orbits": s.orbits.length },
 			starGlyph(s.starKind, cx, cy - (s.name ? 2 : 0), RADIUS * 0.34) +
 				(s.name
-					? text(s.name, { id: `label-${s.hex}`, x: cx, y: cy + RADIUS * 0.72, "text-anchor": "middle", "font-size": 7.5, fill: PALETTE.text })
+					? text(s.name, {
+							id: `label-${s.hex}`,
+							x: cx,
+							y: cy + RADIUS * 0.8,
+							"text-anchor": "middle",
+							"font-size": 9,
+							"font-weight": "bold",
+							fill: PALETTE.text,
+							stroke: PALETTE.background,
+							"stroke-width": 2.5,
+							"paint-order": "stroke",
+						})
 					: ""),
 		);
 	});
