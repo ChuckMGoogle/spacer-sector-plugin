@@ -51,7 +51,11 @@ export function renameCurrentNote(app: App, settings: SpacerSettings, file: TFil
 				new Notice(plan.error);
 				return;
 			}
-			if (plan.renames.length === 0) return;
+			if (plan.renames.length === 0) {
+				// Nothing to rename: still put links to the note back into full-path form.
+				await renameAll(app, [], { scopeBefore: context.root, prior: [{ file, oldPath: file.path }] });
+				return;
+			}
 			const steps = toSteps(app, plan.renames);
 			if (!(await confirmLinkUpdates(app, countLinkUpdates(app, steps, context.root)))) return;
 			// The note itself counts as renamed even when only its orbits move,
