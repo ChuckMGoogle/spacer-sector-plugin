@@ -74,6 +74,17 @@ describe("subsector and system maps", () => {
 		expect(svg).toContain(`>Orbit 2<`);
 		expect(() => renderSystemMap(model, "3240")).toThrow();
 	});
+
+	it("wraps long systems onto more rows", () => {
+		const orbits = Array.from({ length: 12 }, (_, i) => ({ ...kestrel.orbits[0]!, number: i + 1 }));
+		const long = { ...model, systems: [{ ...kestrel, orbits }] };
+		const svg = renderSystemMap(long, kestrel.hex);
+		const width = Number(/width="([\d.]+)"/.exec(svg)?.[1]);
+		const height = Number(/height="([\d.]+)"/.exec(svg)?.[1]);
+		expect(width).toBeLessThanOrEqual(720);
+		expect(height).toBe(320);
+		expect(count(svg, /<g id="orbit-\d+"/g)).toBe(12);
+	});
 });
 
 describe("map files", () => {
