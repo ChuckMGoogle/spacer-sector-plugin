@@ -1,0 +1,9 @@
+{
+	"id": "loner-spacer-sector",
+	"name": "LonerRPG Spacer Sector",
+	"version": "0.1.0",
+	"minAppVersion": "1.10.0",
+	"description": "Generate or import LonerRPG Spacer sectors as linked notes, with sector, subsector, system and world maps.",
+	"author": "CodeMonki",
+	"isDesktopOnly": false
+}

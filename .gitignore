@@ -12,3 +12,6 @@ data.json
 .vscode/
 .idea/
 .DS_Store
+
+# Local path to the test vault (see esbuild.config.mjs)
+.dev-vault
