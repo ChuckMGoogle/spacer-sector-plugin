@@ -29,7 +29,17 @@ export class SpacerSettingTab extends PluginSettingTab {
 				);
 
 		folder("Sectors folder", "Holds one folder per sector.", "sectorsFolder", "Sectors");
-		folder("Maps folder", "Leave empty to keep maps in each sector's Maps folder, or name a shared folder.", "mapsFolder", "Inside each sector");
+		// Applied when the field is left, so the maps can be moved in one go.
+		new Setting(containerEl)
+			.setName("Maps folder")
+			.setDesc("Leave empty to keep maps in each sector's Maps folder, or name a shared folder. When you change it, the plugin offers to move the existing maps.")
+			.addText((text) => {
+				text.setPlaceholder("Inside each sector").setValue(settings.mapsFolder);
+				text.inputEl.addEventListener("change", () => {
+					// Shows the setting in effect: the new folder, or the old one after Cancel.
+					void this.plugin.changeMapsFolder(text.getValue()).then(() => text.setValue(settings.mapsFolder));
+				});
+			});
 		folder("Bases folder", "Leave empty to keep each sector's .base file in its folder, or name a shared folder.", "basesFolder", "Inside each sector");
 		folder("Import folder", "JSON exports in this vault folder are offered first when importing. Empty lists every JSON file in the vault.", "importFolder", "Whole vault");
 	}

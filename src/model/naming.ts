@@ -67,3 +67,10 @@ export function mapFileName(sector: string, kind: MapKind, id?: string): string 
 	if (!id) throw new Error(`A ${kind} map needs an id`);
 	return `${sector} ${kind} ${id}.svg`;
 }
+
+/** True when a file name is one of the sector's map files. */
+export function isMapFileOf(sector: string, fileName: string): boolean {
+	if (!fileName.startsWith(`${sector} `) || !fileName.endsWith(".svg")) return false;
+	const rest = fileName.slice(sector.length + 1, -4);
+	return /^(sector|subsector [A-P]|system \d{4}|world \d{4}-\d+)$/.test(rest);
+}

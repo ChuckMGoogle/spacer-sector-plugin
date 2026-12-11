@@ -1,7 +1,7 @@
 // What a note's properties mean, kept consistent with each other: valid
 // values, values worked out from others, and the summary they produce. Pure.
 import { formatHex, toSectorHex } from "./coordinates";
-import { orbitKinds, starKinds, tables, type OrbitKind } from "./generator";
+import { orbitKinds, starKinds, tables, type OrbitKind, type StarKind } from "./generator";
 import { bodyScale, hasWorldMap, rollBodyScale, type BodyScale } from "./worlds";
 
 export type Properties = Record<string, unknown>;
@@ -52,6 +52,33 @@ export function syncOrbit(fm: Properties, sectorSeed: number, spacerId: string):
 		for (const [key, value] of Object.entries(scale)) if (fm[key] !== value) patch[key] = value;
 	}
 	return patch;
+}
+
+/** The star kind of a star from the generator's table, if it is one. */
+export function starKindOf(star: unknown): StarKind | undefined {
+	const name = text(star);
+	return tables.stars.find((s) => s.name === name)?.kind;
+}
+
+/**
+ * Properties to change so a system note is consistent: a star from the table
+ * brings its star kind, which colours the maps. A star of your own keeps
+ * whatever star_kind you set.
+ */
+export function syncSystem(fm: Properties): PropertyPatch {
+	const kind = starKindOf(fm.star);
+	return kind !== undefined && fm.star_kind !== kind ? { star_kind: kind } : {};
+}
+
+export interface SystemChoices {
+	star: string;
+	starKind: StarKind;
+	event: string;
+}
+
+/** The changes that make a system note match the Edit system form. */
+export function systemPatch(choices: SystemChoices): PropertyPatch {
+	return { star: choices.star, star_kind: choices.starKind, event: choices.event };
 }
 
 /** Problems with values the plugin can't use, for a notice. */

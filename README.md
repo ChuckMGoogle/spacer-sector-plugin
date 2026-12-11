@@ -76,6 +76,7 @@ Every command is in the command palette and in the ribbon menu. The ribbon menu 
 | Discover system here | a subsector note | You choose an empty hex. The plugin rolls a system there with the generator's tables. The new notes get `origin: discovered`. |
 | Add system | a subsector note | Adds a system with the hex, name, star and event you choose. Its notes get `origin: custom`. |
 | Add orbit | a system note | Adds an orbit with the number, name, kind and other values you choose. The new note gets `origin: custom`, and the system's `orbit_count` goes up. |
+| Edit system | a system note | Changes the star, its star kind and the event together. Choosing a star from the table sets its star kind too. |
 | Edit orbit | an orbit note | Changes the orbit's kind, world type, size, civilization and feature together, from lists of valid values. It can also redraw the world map. |
 | Generate map | any note with a map | Draws the note's map. For a world whose map already exists, it tells you to use Regenerate map. |
 | Regenerate map | an orbit whose map has been drawn | Asks you to confirm, then draws the world map again from the note's current properties, replacing the old file. |
@@ -111,10 +112,10 @@ Every property is an ordinary Obsidian property that you can see in the Properti
 | `subsector` | **No** | A link to the subsector note. |
 | `hex` | **No** | The sector hex, as text so `0101` keeps its leading zero. |
 | `subsector_hex` | **No** | The same hex in the generator's form, `B 0503`. Kept for cross-reference. |
-| `star` | Yes | The star's name, shown in the summary. Free text. A name from the star table, such as `Yellow Star`, also gets its tags in the summary. |
-| `star_kind` | Yes | The star's colour on the maps: `red`, `yellow`, `blue`, `binary`, `neutron` or `black`. Any other value gets a notice. Changing `star` does **not** change `star_kind`, so if you change the kind of star, change both. |
+| `star` | Yes | The star's name, shown in the summary. A name from the star table, such as `Yellow Star`, also gets its tags in the summary and sets `star_kind`. Any other name is a star of your own. |
+| `star_kind` | Only for a star of your own | The star's colour on the maps: `red`, `yellow`, `blue`, `binary`, `neutron` or `black`. Any other value gets a notice. A star from the table always has its own kind: change `star` to `Blue Giant` and `star_kind` becomes `blue`, and a different `star_kind` set by hand is put back. A star of your own, such as `Kestrel's Eye`, keeps whatever kind you give it. |
 | `event` | Yes | Free text, shown in the summary. |
-| `orbit_count` | Yes | Set when the system is created, and raised by Add orbit. The plugin doesn't recount it if you delete an orbit note. |
+| `orbit_count` | No, it is kept up to date | Set when the system is created, raised by Add orbit and lowered when you delete one of its orbit notes. |
 
 The star table: Red Dwarf (`red`), Yellow Star (`yellow`), Blue Giant (`blue`), Binary System (`binary`), Neutron Star (`neutron`), Black Hole (system edge) (`black`).
 
@@ -170,7 +171,7 @@ The plugin creates notes, renames them when you ask, and keeps a few things in s
 About a second after you change a property in a sector note, the plugin:
 
 1. **Checks the values.** A value it can't use, such as an unknown `kind` or a size of 15, gets a notice listing the valid values. The plugin doesn't guess a replacement, and it shows each notice once rather than on every keystroke.
-2. **Fills in and works out orbit values.** On a rocky or habitable world:
+2. **Fills in and works out values.** On a system, a star from the table sets `star_kind`. On a rocky or habitable world:
    - `diameter_km`, `hexes_per_edge` and `hex_km` follow `size`.
    - A missing `world_type` gets the default: `Barren` for rocky, `Terrestrial` for habitable.
    - A missing `size` is rolled again. The roll is seeded, so it comes back as the size the world was first given.
@@ -290,8 +291,14 @@ The Summary belongs to the plugin. Put your own text in `## Notes`, or rename th
 **I moved a note out of the sector folder, or removed its `sector` property.**
 The plugin finds a note's sector through its `sector` link, and lists a sector's notes by looking inside its folder. A note outside the folder, or without the link, drops off the maps and out of the commands. Move it back, or restore the link, to bring it back.
 
-**I deleted a system or orbit note.**
-The maps are redrawn the next time something in them changes, or right away with **Generate all maps**. A system's `orbit_count` isn't lowered, and a deleted world's map file stays in the Maps folder until you delete it.
+**I deleted an orbit or system note.**
+The plugin tidies up after it:
+
+- **An orbit:** its world map file goes to the trash, its system's `orbit_count` is lowered, and the system, subsector and sector maps are redrawn without it.
+- **A system:** its system map goes to the trash and the subsector and sector maps are redrawn. If it had orbit notes, the plugin asks whether to delete them, and their world maps, too. Orbit notes you keep no longer appear on any map, because they have no system.
+- **The whole sector folder:** nothing is tidied up; everything goes with the folder.
+
+Files go to the trash following Obsidian's setting for deleted files (**Settings → Files and links → Deleted files**), so you can restore them from there. Restoring a note doesn't restore its map or orbit count: run **Generate map** on it, and the next Add orbit or edit puts the count right. Subsector and sector notes are part of the sector's structure: don't delete them on their own.
 
 **A map image in an open note didn't update.**
 The plugin refreshes open map images after it writes a map. If one still looks stale, close and reopen the note.
@@ -311,10 +318,9 @@ Map file names start with the sector name (`Alpha world 1303-3.svg`), so they ne
 | Bases folder | empty: inside each sector | Set a folder to keep every sector's `.base` file together. |
 | Import folder | empty: the whole vault | The folder whose JSON files Import sector JSON lists first. |
 
-**Choose these before you create sectors.** Changing a folder setting doesn't move files that already exist:
+**Changing the Maps folder** offers to move every sector's existing map files to the new folder; the change applies when you leave the field. Map embeds and `map` properties follow the files. A file is left where it was if the new folder already holds one of the same name, and you get a list of those. A sector's own `Maps` folder that ends up empty goes to the trash. If you choose **Don't move**, new maps are drawn in the new folder while your notes still show the old files, and Regenerate map won't find world maps in the old folder.
 
-- After changing the **Maps folder**, the plugin draws maps in the new folder while notes still embed the old files, and Regenerate map won't find world maps in the old folder. If you change it, move the existing map files yourself, with Obsidian's file explorer so that links follow.
-- After changing the **Sectors folder**, importing into a sector that is still in the old folder creates a new sector instead of filling gaps in the old one.
+**Changing the Sectors folder** doesn't move existing sectors. Importing into a sector that is still in the old folder creates a new sector instead of filling gaps in the old one.
 
 ## License
 

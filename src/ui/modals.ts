@@ -204,3 +204,31 @@ export function confirm(app: App, title: string, message: string, button: string
 		modal.open();
 	});
 }
+
+/** Asks which of several things to do. Resolves to the chosen value, or undefined when dismissed. */
+export function choose<T extends string>(app: App, title: string, message: string, choices: readonly { value: T; label: string; cta?: boolean }[]): Promise<T | undefined> {
+	return new Promise((resolve) => {
+		let answer: T | undefined;
+		const modal = new (class extends Modal {
+			onOpen(): void {
+				this.setTitle(title);
+				for (const paragraph of message.split("\n\n")) this.contentEl.createEl("p", { text: paragraph });
+				const buttons = new Setting(this.contentEl);
+				for (const choice of choices) {
+					buttons.addButton((b) => {
+						b.setButtonText(choice.label).onClick(() => {
+							answer = choice.value;
+							this.close();
+						});
+						if (choice.cta) b.setCta();
+					});
+				}
+			}
+			onClose(): void {
+				this.contentEl.empty();
+				resolve(answer);
+			}
+		})(app);
+		modal.open();
+	});
+}

@@ -18,10 +18,13 @@ import { createRenameListener, renameCurrentNote, renameSector } from "./command
 import { sectorNoteOf, spacerType } from "./commands/sector-notes";
 import { confirmLinkUpdates } from "./ui/link-updates";
 import { editOrbit, isOrbitNote } from "./commands/edit-orbit";
+import { editSystem, isSystemNoteInSector } from "./commands/edit-system";
 import { isQuiet, quietly } from "./vault/activity";
 import { PropertySync } from "./vault/property-sync";
+import { createDeleteListener } from "./vault/deletions";
 import { isRenaming } from "./vault/rename";
-import { ImportFileModal, SectorOptionsModal } from "./ui/modals";
+import { ImportFileModal, SectorOptionsModal, choose } from "./ui/modals";
+import { countMapLinkUpdates, moveMaps, planMapMoves } from "./vault/move-maps";
 import { SpacerSettingTab } from "./ui/settings-tab";
 
 interface Action {
@@ -73,6 +76,7 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 
 		this.app.workspace.onLayoutReady(() => {
 			this.registerEvent(this.app.vault.on("rename", createRenameListener(this.app, this.settings)));
+			this.registerEvent(this.app.metadataCache.on("deleted", createDeleteListener(this.app, this.settings)));
 			this.registerPropertySync();
 		});
 	}
@@ -142,6 +146,14 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 				group: "play",
 				isAvailable: (file) => isSystemNote(this.app, file),
 				run: (file) => file && addOrbit(this.app, this.settings, file),
+			},
+			{
+				id: "edit-system",
+				name: "Edit system",
+				icon: "settings-2",
+				group: "note",
+				isAvailable: (file) => isSystemNoteInSector(this.app, file),
+				run: (file) => file && editSystem(this.app, this.settings, this.sync, file),
 			},
 			{
 				id: "edit-orbit",
@@ -280,6 +292,51 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 			progress.hide();
 			new Notice(`Couldn't create the sector: ${error instanceof Error ? error.message : String(error)}`, 10000);
 		}
+	}
+
+	/**
+	 * Changes the Maps folder setting, offering to move every sector's map
+	 * files there. False when the user cancels, which keeps the old setting.
+	 */
+	async changeMapsFolder(value: string): Promise<boolean> {
+		const next = value.trim();
+		if (next === this.settings.mapsFolder) return true;
+		const moves = planMapMoves(this.app, this.settings, { ...this.settings, mapsFolder: next });
+		if (moves.length > 0) {
+			const files = moves.reduce((n, m) => n + m.files.length, 0);
+			const sectors = moves.length === 1 ? `sector ${moves[0]?.sector ?? ""}` : `${moves.length} sectors`;
+			const where = next ? `“${next}”` : "each sector's own Maps folder";
+			const choice = await choose(
+				this.app,
+				"Move the existing maps?",
+				`The ${files} map files of ${sectors} are in the current maps folder. Move them to ${where}? The map embeds and map properties in your notes follow them.\n\nIf you don't move them, the plugin draws maps in the new folder from now on, while your notes still show the old files.`,
+				[
+					{ value: "move", label: "Move maps", cta: true },
+					{ value: "keep", label: "Don't move" },
+					{ value: "cancel", label: "Cancel" },
+				],
+			);
+			if (choice === undefined || choice === "cancel") return false;
+			if (choice === "move") {
+				if (!(await confirmLinkUpdates(this.app, countMapLinkUpdates(this.app, moves)))) return false;
+				const progress = new Notice(`Moving ${files} map files…`, 0);
+				try {
+					const result = await quietly(() => moveMaps(this.app, moves, (done) => progress.setMessage(`Moving map files: ${done} of ${files}`)));
+					new Notice(
+						`Moved ${result.moved} map files to ${where}.${result.skipped.length > 0 ? ` ${result.skipped.length} were left where they were, because the new folder already has a file of the same name: ${result.skipped.join(", ")}` : ""}`,
+						result.skipped.length > 0 ? 20000 : 5000,
+					);
+				} catch (error) {
+					new Notice(`Couldn't move the maps: ${error instanceof Error ? error.message : String(error)}. The setting wasn't changed.`, 15000);
+					return false;
+				} finally {
+					progress.hide();
+				}
+			}
+		}
+		this.settings.mapsFolder = next;
+		await this.saveSettings();
+		return true;
 	}
 
 	async loadSettings(): Promise<void> {

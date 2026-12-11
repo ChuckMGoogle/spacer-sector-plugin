@@ -285,3 +285,85 @@ export class EditOrbitModal extends Modal {
 		this.contentEl.empty();
 	}
 }
+
+export interface EditSystemForm {
+	star: string;
+	starKind: StarKind;
+	event: string;
+}
+
+/** Edit system: the star, the colour it is drawn in, and the event. */
+export class EditSystemModal extends Modal {
+	private readonly form: EditSystemForm;
+	private submitted = false;
+
+	constructor(
+		app: App,
+		private readonly systemName: string,
+		initial: EditSystemForm,
+		private readonly options: { starKinds: readonly StarKind[]; events: readonly string[] },
+		private readonly onSubmit: (form: EditSystemForm) => void,
+	) {
+		super(app);
+		this.form = { ...initial };
+	}
+
+	onOpen(): void {
+		this.setTitle(`Edit system ${this.systemName}`);
+		const { contentEl, form, options } = this;
+		let kindDropdown: { setValue: (v: string) => unknown } | undefined;
+		const own = (value: string, values: readonly string[]) => value !== "" && !values.includes(value);
+
+		const stars = tables.stars.map((s) => s.name);
+		new Setting(contentEl)
+			.setName("Star")
+			.setDesc("A star from the table sets its star kind too.")
+			.addDropdown((d) => {
+				for (const s of stars) d.addOption(s, s);
+				if (own(form.star, stars)) d.addOption(form.star, `${form.star} (not in the tables)`);
+				d.setValue(form.star).onChange((v) => {
+					form.star = v;
+					const kind = tables.stars.find((s) => s.name === v)?.kind;
+					if (kind) {
+						form.starKind = kind;
+						kindDropdown?.setValue(kind);
+					}
+				});
+			});
+		new Setting(contentEl)
+			.setName("Star kind")
+			.setDesc("The star's colour on the maps. Only a star that isn't in the tables can have a kind of its own.")
+			.addDropdown((d) => {
+				for (const kind of options.starKinds) d.addOption(kind, `${kind} (${tables.stars.find((s) => s.kind === kind)?.name ?? kind})`);
+				d.setValue(form.starKind).onChange((v) => (form.starKind = v as StarKind));
+				d.setDisabled(stars.includes(form.star));
+				kindDropdown = {
+					setValue: (v: string) => {
+						d.setValue(v);
+						d.setDisabled(stars.includes(form.star));
+					},
+				};
+			});
+		new Setting(contentEl).setName("Event").addDropdown((d) => {
+			for (const e of options.events) d.addOption(e, e);
+			if (own(form.event, options.events)) d.addOption(form.event, `${form.event} (not in the tables)`);
+			d.setValue(form.event).onChange((v) => (form.event = v));
+		});
+
+		new Setting(contentEl).addButton((b) =>
+			b
+				.setButtonText("Save")
+				.setCta()
+				.onClick(() => {
+					if (this.submitted) return;
+					this.submitted = true;
+					this.close();
+					this.onSubmit(form);
+				}),
+		);
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}

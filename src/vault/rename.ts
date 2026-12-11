@@ -46,12 +46,15 @@ function filesIn(item: TAbstractFile): TFile[] {
 	return files;
 }
 
-/** Paths of files that a note outside the folder links to. */
+/**
+ * Paths of files that a note outside the folder links to. Files kept outside
+ * the folder, such as maps in a shared folder, count too.
+ */
 function linkedFromOutside(app: App, folder: string): Set<string> {
 	const targets = new Set<string>();
 	for (const [source, links] of Object.entries(app.metadataCache.resolvedLinks)) {
 		if (inside(source, folder)) continue;
-		for (const target of Object.keys(links)) if (inside(target, folder)) targets.add(target);
+		for (const target of Object.keys(links)) targets.add(target);
 	}
 	return targets;
 }

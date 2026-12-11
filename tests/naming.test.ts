@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	isMapFileOf,
 	isNamed,
 	mapFileName,
 	moonPlaceholder,
@@ -67,5 +68,12 @@ describe("mapFileName", () => {
 		expect(mapFileName("Alpha", "system", "1303")).toBe("Alpha system 1303.svg");
 		expect(mapFileName("Alpha", "world", "1303-3")).toBe("Alpha world 1303-3.svg");
 		expect(() => mapFileName("Alpha", "system")).toThrow();
+	});
+});
+
+describe("isMapFileOf", () => {
+	it("knows a sector's map files", () => {
+		for (const name of ["Alpha sector.svg", "Alpha subsector P.svg", "Alpha system 1303.svg", "Alpha world 1303-12.svg"]) expect(isMapFileOf("Alpha", name)).toBe(true);
+		for (const name of ["Alpha Beta sector.svg", "Alphabet sector.svg", "Alpha sector.png", "Alpha notes.svg", "Beta world 1303-1.svg"]) expect(isMapFileOf("Alpha", name)).toBe(false);
 	});
 });

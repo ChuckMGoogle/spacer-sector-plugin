@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orbitPatch, problems, summaryLines, syncOrbit } from "../src/model/properties";
+import { orbitPatch, problems, starKindOf, summaryLines, syncOrbit, syncSystem, systemPatch } from "../src/model/properties";
 
 describe("orbit properties", () => {
 	it("works out scale from size and fills in a missing world type", () => {
@@ -54,5 +54,22 @@ describe("orbit properties", () => {
 			hexes_per_edge: undefined,
 			hex_km: undefined,
 		});
+	});
+});
+
+describe("system properties", () => {
+	it("gives a star from the table its star kind", () => {
+		expect(starKindOf("Blue Giant")).toBe("blue");
+		expect(starKindOf("Kestrel's Eye")).toBeUndefined();
+		expect(syncSystem({ star: "Blue Giant", star_kind: "red" })).toEqual({ star_kind: "blue" });
+		expect(syncSystem({ star: "Blue Giant", star_kind: "blue" })).toEqual({});
+	});
+
+	it("leaves the star kind of a star of your own alone", () => {
+		expect(syncSystem({ star: "Kestrel's Eye", star_kind: "neutron" })).toEqual({});
+	});
+
+	it("sets star, star kind and event together", () => {
+		expect(systemPatch({ star: "Neutron Star", starKind: "neutron", event: "Alien Ruins" })).toEqual({ star: "Neutron Star", star_kind: "neutron", event: "Alien Ruins" });
 	});
 });

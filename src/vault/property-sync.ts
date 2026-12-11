@@ -3,7 +3,7 @@
 // Invalid values get a notice rather than a guess.
 import { Notice, TFile, type App } from "obsidian";
 import type { SpacerSettings } from "../settings";
-import { problems, summaryBody, summaryLines, syncOrbit, type Properties, type PropertyPatch } from "../model/properties";
+import { problems, summaryBody, summaryLines, syncOrbit, syncSystem, type Properties, type PropertyPatch } from "../model/properties";
 import { mapsShowing } from "../render/targets";
 import { sectorNoteOf } from "../commands/sector-notes";
 import { refreshMaps } from "./maps";
@@ -49,6 +49,10 @@ export class PropertySync {
 		if (type === "orbit") {
 			const seed = Number(this.app.metadataCache.getFileCache(sectorNote)?.frontmatter?.sector_seed);
 			const patch = Number.isFinite(seed) ? syncOrbit(fm, seed, String(fm.spacer_id)) : {};
+			await this.applyPatch(file, patch);
+			current = { ...fm, ...patch };
+		} else if (type === "system") {
+			const patch = syncSystem(fm);
 			await this.applyPatch(file, patch);
 			current = { ...fm, ...patch };
 		}

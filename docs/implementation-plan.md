@@ -68,7 +68,7 @@ The layout is organized by type rather than by hierarchy. Links, properties and 
 
 Settings, with defaults in brackets:
 - Sectors folder [`Sectors`]
-- Maps location: inside each sector [default], or a shared folder such as `09 - Assets/Maps`
+- Maps location: inside each sector [default], or a shared folder such as `09 - Assets/Maps`. Changing it offers to move the existing maps, with their links.
 - `.base` file location: inside each sector [default], or a shared folder such as `10 - Bases`
 - Import folder, used as the starting point of the file picker
 
@@ -119,7 +119,9 @@ All values are ordinary editable properties. Changing `kind` or `world_type` dur
 - `kind` says what the body is and whether it has a world map (rocky and habitable do). `world_type` decides the terrain: a habitable world's rolled planet type, or `Barren` for a rocky world, which may be changed to any type (a Frozen rocky world, say).
 - After a hand edit, the plugin keeps the note consistent: `diameter_km`, `hexes_per_edge` and `hex_km` follow `size`; a mapped world missing `size` or `world_type` gets them; the Summary is rewritten; the sector, subsector and system maps that show the item are redrawn. World maps are not redrawn; use Regenerate map.
 - A value the plugin can't use (an unknown `kind`, `world_type`, `feature`, `civilization` or `star_kind`, or a size outside 1–12) gets a notice explaining the valid values. The plugin doesn't guess a replacement.
-- **Edit orbit** sets kind, world type, size, civilization and feature together from lists of valid values, and can redraw the world map.
+- A star from the generator's table sets `star_kind`; a star of the user's own keeps the `star_kind` set by hand.
+- **Edit orbit** sets kind, world type, size, civilization and feature together from lists of valid values, and can redraw the world map. **Edit system** sets star, star kind and event together.
+- **Deleting notes:** a deleted orbit's world map goes to the trash and its system's `orbit_count` drops; a deleted system's map goes to the trash, and the plugin asks before deleting its orbit notes. The maps that showed them are redrawn. Deleting a whole sector folder needs no tidying.
 
 ## 6. Note content
 
@@ -144,6 +146,7 @@ Generated links and embeds use full vault paths, so items with the same name nev
 | Generate new sector (asks for name, threshold) | 1 |
 | Import sector JSON | 1 |
 | Rename (current note; cascades to placeholders and map labels) | 1 |
+| Edit system (star, star kind, event) | 1 |
 | Edit orbit (kind, world type, size, civilization, feature) | 1 |
 | Discover system here (empty hex: rolls on the generator tables) | 1 |
 | Add system / Add orbit (by hand, values chosen in a form) | 1 |
