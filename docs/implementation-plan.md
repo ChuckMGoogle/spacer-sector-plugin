@@ -37,7 +37,11 @@ Web generator: sibling repo `LonerSpacerSystemGenerator`, file `js/generator.js`
   - a habitable orbit also rolls planet type, civilization and feature
 - Editable text in the export: `subsector.name`, `system.name`, `orbit.customName`, `location.notes` and `orbit.notes`. There is no sector name field.
 
-**Reuse:** `generator.js` is a CommonJS module. The plugin keeps a copy at `src/vendor/generator.js` and uses `generateSector`, `generateSystem` and the tables directly. A test reports when the copy differs from the generator repo. Updating the copy is a deliberate choice, since the two tools may evolve separately.
+**Reuse:** `generator.js` is a CommonJS module. The plugin keeps a verbatim copy at `src/vendor/generator.js` and uses `generateSector`, `generateSystem` and `restoreSectorFile` directly. A test reports when the copy differs from the generator repo. Updating the copy is a deliberate choice, since the two tools may evolve separately.
+
+- The generator doesn't export its tables, so the plugin reads them by rolling systems with chosen dice. The generator stays the only source of table names and tags, and the copy stays unedited.
+- `src/vendor/package.json` marks the folder as CommonJS, so esbuild bundles the copy correctly inside this ES-module package.
+- `src/vendor/generator.d.ts` declares its types, and is updated together with the copy.
 
 **Sector-wide hex number:** `col = index % 4`, `row = floor(index / 4)`, `X = x + 8·col`, `Y = y + 10·row`, written `XXYY`. For example, subsector B local `0503` becomes `1303`. Notes use the sector-wide number. The generator's local form (`B 0503`) is kept as a property for cross-reference.
 
@@ -81,7 +85,7 @@ Settings, with defaults in brackets:
 - Placeholders include the sector name, so they are unique across a vault that holds several sectors.
 - An item is **named** when its note's file name differs from its placeholder. Bases can find unnamed items by comparing the two.
 - **Renaming means renaming one note,** whether in Obsidian or with the plugin's **Rename** command. Obsidian updates the links. When a system is named, its unnamed orbits' placeholders follow (`Kestrel Orbit 4`), and the plugin renames those notes with `fileManager.renameFile()`.
-- File names are sanitized for characters not allowed in them (`/ \ : * ? " < > |` and a leading dot). The original name goes into `aliases`.
+- File names are sanitized: characters not allowed in file names (`/ \ : * ? " < > |`) and characters that break links (`# ^ [ ]`) become spaces, and leading dots and trailing dots or spaces are removed. The original name goes into `aliases`. A name with nothing usable left keeps its placeholder.
 - **Map files are named by fixed identifiers** (`<sector> <kind> <id>.svg`) and never change when items are named. Only the **Rename sector** command renames them, along with every remaining placeholder.
 - After a rename, the plugin updates the name labels in the affected maps rather than redrawing them. That means the item's own map plus its parents' maps; for example, naming a system updates its system, subsector and sector maps. Each label is a `<text>` element with a stable `id`.
 
