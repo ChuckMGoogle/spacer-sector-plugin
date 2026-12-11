@@ -4,6 +4,7 @@ import type { SpacerSettings } from "../settings";
 import { buildModel, type MapModel, type NoteRecord } from "../render/model";
 import { mapFiles, type MapFile, type MapSelection } from "../render/targets";
 import { joinPath } from "./layout";
+import { refreshEmbeds } from "./refresh-embeds";
 
 export function mapsFolderFor(settings: SpacerSettings, root: string): string {
 	return settings.mapsFolder.trim() || joinPath(root, "Maps");
@@ -40,7 +41,7 @@ async function ensureFolder(app: App, path: string): Promise<void> {
 
 /** Creates or replaces map files; unchanged files are left alone. */
 export async function writeMapFiles(app: App, files: MapFile[]): Promise<number> {
-	let written = 0;
+	const changed: TFile[] = [];
 	for (const map of files) {
 		const path = normalizePath(map.path);
 		const svg = map.render();
@@ -48,13 +49,14 @@ export async function writeMapFiles(app: App, files: MapFile[]): Promise<number>
 		if (existing instanceof TFile) {
 			if ((await app.vault.read(existing)) === svg) continue;
 			await app.vault.modify(existing, svg);
+			changed.push(existing);
 		} else {
 			await ensureFolder(app, path);
-			await app.vault.create(path, svg);
+			changed.push(await app.vault.create(path, svg));
 		}
-		written++;
 	}
-	return written;
+	refreshEmbeds(app, changed);
+	return changed.length;
 }
 
 /** Redraws the selected maps of a sector from its notes. */

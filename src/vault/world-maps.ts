@@ -6,6 +6,7 @@ import type { NoteRecord } from "../render/model";
 import { setWorldTitle } from "../render/world-map";
 import { isMappedWorld, worldMapFile, worldMapPath } from "../render/world-target";
 import { mapsFolderFor, writeMapFiles } from "./maps";
+import { refreshEmbeds } from "./refresh-embeds";
 import { insertMapEmbed } from "./sections";
 
 function recordOf(app: App, file: TFile): NoteRecord | undefined {
@@ -78,12 +79,16 @@ export async function drawWorldMaps(app: App, settings: SpacerSettings, sectorNo
 /** Brings the titles of a sector's drawn world maps in line with their notes' names. */
 export async function updateWorldTitles(app: App, settings: SpacerSettings, sectorNote: TFile): Promise<void> {
 	const root = sectorNote.parent?.path ?? "";
+	const changed: TFile[] = [];
 	for (const file of app.vault.getMarkdownFiles()) {
 		if (!file.path.startsWith(`${root}/`)) continue;
 		const map = existingWorldMap(app, settings, sectorNote, file);
 		if (!map) continue;
 		const svg = await app.vault.read(map);
 		const updated = setWorldTitle(svg, file.basename);
-		if (updated !== svg) await app.vault.modify(map, updated);
+		if (updated === svg) continue;
+		await app.vault.modify(map, updated);
+		changed.push(map);
 	}
+	refreshEmbeds(app, changed);
 }
