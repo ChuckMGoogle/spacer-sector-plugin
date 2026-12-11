@@ -1,7 +1,10 @@
 // Renames notes and keeps the plugin's links to them in step. Obsidian
-// updates link targets itself (when the user allows it), but not the display
-// text, so links inside the sector are rewritten here: full vault path, with
-// the new name as display text where the old name was shown.
+// updates links itself when the user allows it, but writes them in the
+// user's link format, often the bare note name, which becomes ambiguous once
+// another sector has a note of the same name. So links inside the sector are
+// rewritten here: full vault path, with the new name as display text where
+// the old name was shown. Links still on the old path (link updates turned
+// off) are fixed too.
 import { normalizePath, TFile, type App } from "obsidian";
 
 export interface RenameRequest {
@@ -42,11 +45,15 @@ export async function renameNotes(app: App, requests: RenameRequest[], scopeFold
 		}
 	}
 
-	const oldNames = [...byFile.values()].map((r) => `|${r.oldBasename}]]`);
+	// Text that marks a file as possibly linking to a renamed note: the old
+	// path, the old name as display text, or the new name, which Obsidian
+	// writes in the user's link format (often the bare name).
+	const markers = [...byFile.values()].flatMap((r) => [`|${r.oldBasename}]]`, `[[${r.file.basename}`]);
+	markers.push(...[...byOldTarget.keys()].map((t) => `[[${t}`));
 	for (const file of app.vault.getMarkdownFiles()) {
 		if (!file.path.startsWith(`${scopeFolder}/`)) continue;
 		const text = await app.vault.read(file);
-		if (!oldNames.some((n) => text.includes(n)) && ![...byOldTarget.keys()].some((t) => text.includes(`[[${t}`))) continue;
+		if (!markers.some((m) => text.includes(m))) continue;
 		await app.vault.process(file, (current) =>
 			current.replace(LINK, (whole, target: string, sub: string, display: string | undefined) => {
 				const entry = byOldTarget.get(target) ?? byFile.get(app.metadataCache.getFirstLinkpathDest(target, file.path) as TFile);
