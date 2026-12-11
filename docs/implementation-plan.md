@@ -176,7 +176,7 @@ Generated links and embeds use full vault paths, so items with the same name nev
 
 ### 8.1 Exploration sectors
 
-A sector can be explored hex by hex instead of having every note created at the start. Notes are then created only for what play reaches, which keeps a sector to tens of notes instead of well over a thousand. Every kind of sector works the same way once a system exists.
+A sector can be explored hex by hex instead of having every note created at the start. Notes are then created only for what play reaches. Every kind of sector works the same way once a system exists.
 
 **Generate new sector** and **Import sector JSON** (into a new sector) ask how the sector starts:
 
@@ -194,7 +194,6 @@ A sector can be explored hex by hex instead of having every note created at the 
 - A hex counts as explored when it holds a system or is listed in `empty_hexes`. **Discover system here** and **Add system** still work in any hex not holding a system: the story can always put a system somewhere. In a revealed sector, whatever the file held for that hex is then ignored.
 - **Explore all**, on the sector note of a revealed sector, creates every remaining note at once, turning it into a fully rolled sector.
 - Fully rolled sectors have no unexplored hexes, so Explore hex isn't offered there. Importing into an existing exploration sector is refused.
-- **Space.** A fully rolled sector of about 200 systems has about 1,700 notes: under 1 MB of text, but each note takes a disk block, so 7–9 MB on disk. Sector, subsector and system maps add about 1.5 MB. World maps (30–100 KB each) were the largest cost and are already drawn only on request. Exploration sectors mainly save note count: a vault that stays quick to index, search and sync.
 
 ### 8.2 Your own dice
 
