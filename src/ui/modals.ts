@@ -1,4 +1,4 @@
-import { App, FuzzySuggestModal, Modal, Setting, TFile } from "obsidian";
+import { App, FuzzySuggestModal, Modal, Notice, Setting, TFile } from "obsidian";
 
 export interface SectorOptions {
 	name: string;
@@ -117,5 +117,60 @@ export class ImportFileModal extends FuzzySuggestModal<TFile | typeof OUTSIDE> {
 			);
 		});
 		input.click();
+	}
+}
+
+export interface NameModalOptions {
+	title: string;
+	description: string;
+	value: string;
+	placeholder: string;
+	button: string;
+	allowEmpty: boolean;
+	onSubmit: (name: string) => void | Promise<void>;
+}
+
+/** Asks for a name. */
+export class NameModal extends Modal {
+	private value: string;
+	private submitted = false;
+
+	constructor(
+		app: App,
+		private readonly options: NameModalOptions,
+	) {
+		super(app);
+		this.value = options.value;
+	}
+
+	onOpen(): void {
+		this.setTitle(this.options.title);
+		new Setting(this.contentEl)
+			.setName("Name")
+			.setDesc(this.options.description)
+			.addText((text) => {
+				text.setPlaceholder(this.options.placeholder).setValue(this.value).onChange((v) => (this.value = v));
+				text.inputEl.addEventListener("keydown", (event) => {
+					if (event.key === "Enter") this.submit();
+				});
+				window.setTimeout(() => {
+					text.inputEl.focus();
+					text.inputEl.select();
+				}, 0);
+			});
+		new Setting(this.contentEl).addButton((b) => b.setButtonText(this.options.button).setCta().onClick(() => this.submit()));
+	}
+
+	private submit(): void {
+		if (this.submitted || (!this.options.allowEmpty && !this.value.trim())) return;
+		this.submitted = true;
+		this.close();
+		void Promise.resolve(this.options.onSubmit(this.value)).catch((error: unknown) =>
+			new Notice(`Couldn't rename: ${error instanceof Error ? error.message : String(error)}`, 10000),
+		);
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
 	}
 }

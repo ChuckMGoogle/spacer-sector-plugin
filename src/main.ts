@@ -2,12 +2,15 @@ import { Notice, Plugin, normalizePath } from "obsidian";
 import { DEFAULT_SETTINGS, type SpacerSettings } from "./settings";
 import { restoreSectorFile } from "./model/generator";
 import { newSectorSeed } from "./model/random";
-import { applyMerge } from "./vault/apply-merge";
+import { applyMerge, mergeRenameSteps } from "./vault/apply-merge";
+import { countLinkUpdates } from "./vault/rename";
 import { DifferentSectorError, planMerge } from "./vault/merge";
 import { findSectorNote, readSector } from "./vault/reader";
 import type { SectorPlan } from "./vault/plan";
 import { planGeneratedSector, planImportedSector } from "./vault/sources";
 import { writePlan } from "./vault/writer";
+import { createRenameListener, renameCurrentNote, renameSector } from "./commands/rename";
+import { sectorNoteOf, spacerType } from "./commands/sector-notes";
 import { confirmLinkUpdates } from "./ui/link-updates";
 import { ImportFileModal, SectorOptionsModal } from "./ui/modals";
 import { SpacerSettingTab } from "./ui/settings-tab";
@@ -27,6 +30,32 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 					void this.createSector(() => planGeneratedSector(name, threshold, newSectorSeed(), this.settings));
 				}).open();
 			},
+		});
+
+		this.addCommand({
+			id: "rename",
+			name: "Rename",
+			checkCallback: (checking) => {
+				const file = this.app.workspace.getActiveFile();
+				if (!file || !spacerType(this.app, file)) return false;
+				if (!checking) renameCurrentNote(this.app, this.settings, file);
+				return true;
+			},
+		});
+
+		this.addCommand({
+			id: "rename-sector",
+			name: "Rename sector",
+			checkCallback: (checking) => {
+				const file = this.app.workspace.getActiveFile();
+				if (!file || !sectorNoteOf(this.app, file)) return false;
+				if (!checking) renameSector(this.app, this.settings, file);
+				return true;
+			},
+		});
+
+		this.app.workspace.onLayoutReady(() => {
+			this.registerEvent(this.app.vault.on("rename", createRenameListener(this.app)));
 		});
 
 		this.addCommand({
@@ -77,7 +106,7 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 			reading.hide();
 		}
 
-		if (!(await confirmLinkUpdates(this.app, plan.renames.length))) {
+		if (!(await confirmLinkUpdates(this.app, countLinkUpdates(this.app, mergeRenameSteps(this.app, plan), sector.root)))) {
 			new Notice("Import cancelled. Nothing was changed.");
 			return;
 		}

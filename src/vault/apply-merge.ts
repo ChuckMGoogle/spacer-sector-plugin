@@ -3,7 +3,7 @@ import { normalizePath, TFile, type App } from "obsidian";
 import { noteLink } from "./layout";
 import type { MergePlan } from "./merge";
 import type { ExistingSector } from "./reader";
-import { renameNotes } from "./rename";
+import { renameAll, type RenameStep } from "./rename";
 import { findSection, insertSectionBefore, replaceSectionBody } from "./sections";
 
 function fileAt(app: App, path: string): TFile {
@@ -40,13 +40,14 @@ function reportPath(app: App, root: string, date: string): string {
 	}
 }
 
+/** The plan's renames as steps for the rename engine. */
+export function mergeRenameSteps(app: App, plan: MergePlan): RenameStep[] {
+	return plan.renames.map((r) => ({ item: fileAt(app, r.fromPath), toPath: r.toPath, ...(r.alias ? { alias: r.alias } : {}) }));
+}
+
 /** Applies the plan and returns the report note. */
 export async function applyMerge(app: App, sector: ExistingSector, plan: MergePlan, sourceName: string): Promise<TFile> {
-	await renameNotes(
-		app,
-		plan.renames.map((r) => ({ file: fileAt(app, r.fromPath), toPath: r.toPath, ...(r.alias ? { alias: r.alias } : {}) })),
-		sector.root,
-	);
+	await renameAll(app, mergeRenameSteps(app, plan), { scopeBefore: sector.root });
 
 	for (const fill of plan.notesFills) {
 		await app.vault.process(fileAt(app, fill.path), (text) => {

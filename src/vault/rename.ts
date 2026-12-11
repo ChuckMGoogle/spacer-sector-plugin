@@ -1,66 +1,146 @@
-// Renames notes and keeps the plugin's links to them in step. Obsidian
-// updates links itself when the user allows it, but writes them in the
-// user's link format, often the bare note name, which becomes ambiguous once
-// another sector has a note of the same name. So links inside the sector are
-// rewritten here: full vault path, with the new name as display text where
-// the old name was shown. Links still on the old path (link updates turned
-// off) are fixed too.
-import { normalizePath, TFile, type App } from "obsidian";
+// Carries out renames and keeps links in step.
+//
+// A file or folder that something outside the sector links to is renamed
+// with fileManager.renameFile(), so Obsidian updates those links (following
+// the user's setting). Everything else is renamed with vault.rename(), which
+// doesn't update links or prompt, and the plugin fixes the links itself.
+// Either way, links inside the sector end up as full vault paths with the
+// note's current name as display text. Obsidian would otherwise write them in
+// the user's link format, often the bare name, which becomes ambiguous once
+// another sector has a note of the same name.
+import { normalizePath, TAbstractFile, TFile, TFolder, Vault, type App } from "obsidian";
+import { rewriteLinks, type LinkTarget } from "./links";
 
-export interface RenameRequest {
-	file: TFile;
+export interface RenameStep {
+	item: TAbstractFile;
 	toPath: string;
 	/** Added to the note's aliases. */
 	alias?: string;
 }
 
-interface Renamed {
-	file: TFile;
-	oldBasename: string;
-	newTarget: string;
+export interface RenameOptions {
+	/** The sector's folder before the renames. */
+	scopeBefore: string;
+	/** The sector's folder after them. */
+	scopeAfter?: string;
+	/** Files renamed already (by the user), whose links still need fixing. */
+	prior?: { file: TFile; oldPath: string }[];
+	/** Rewrites for links to files that don't exist yet, such as maps. */
+	prefixRewrites?: [string, string][];
 }
 
-const LINK = /\[\[([^\]|#^]+)((?:[#^][^\]|]*)?)(?:\|([^\]]*))?\]\]/g;
+let busy = 0;
 
-const withoutExtension = (path: string): string => path.replace(/\.md$/, "");
+/** True while the plugin is renaming, so its own rename events can be ignored. */
+export function isRenaming(): boolean {
+	return busy > 0;
+}
 
-export async function renameNotes(app: App, requests: RenameRequest[], scopeFolder: string): Promise<void> {
-	if (requests.length === 0) return;
-	const byOldTarget = new Map<string, Renamed>();
-	const byFile = new Map<TFile, Renamed>();
+const inside = (path: string, folder: string): boolean => path === folder || path.startsWith(`${folder}/`);
+const linkTarget = (path: string): string => path.replace(/\.md$/, "");
 
-	for (const request of requests) {
-		const oldPath = request.file.path;
-		const oldBasename = request.file.basename;
-		await app.fileManager.renameFile(request.file, normalizePath(request.toPath));
-		const renamed = { file: request.file, oldBasename, newTarget: withoutExtension(request.file.path) };
-		byOldTarget.set(withoutExtension(oldPath), renamed);
-		byFile.set(request.file, renamed);
-		if (request.alias) {
-			const alias = request.alias;
-			await app.fileManager.processFrontMatter(request.file, (fm: Record<string, unknown>) => {
-				const aliases = Array.isArray(fm.aliases) ? fm.aliases : typeof fm.aliases === "string" ? [fm.aliases] : [];
-				if (!aliases.includes(alias)) fm.aliases = [...aliases, alias];
-			});
-		}
+function filesIn(item: TAbstractFile): TFile[] {
+	if (item instanceof TFile) return [item];
+	const files: TFile[] = [];
+	if (item instanceof TFolder) Vault.recurseChildren(item, (f) => f instanceof TFile && files.push(f));
+	return files;
+}
+
+/** Paths of files that a note outside the folder links to. */
+function linkedFromOutside(app: App, folder: string): Set<string> {
+	const targets = new Set<string>();
+	for (const [source, links] of Object.entries(app.metadataCache.resolvedLinks)) {
+		if (inside(source, folder)) continue;
+		for (const target of Object.keys(links)) if (inside(target, folder)) targets.add(target);
 	}
+	return targets;
+}
 
-	// Text that marks a file as possibly linking to a renamed note: the old
-	// path, the old name as display text, or the new name, which Obsidian
-	// writes in the user's link format (often the bare name).
-	const markers = [...byFile.values()].flatMap((r) => [`|${r.oldBasename}]]`, `[[${r.file.basename}`]);
-	markers.push(...[...byOldTarget.keys()].map((t) => `[[${t}`));
-	for (const file of app.vault.getMarkdownFiles()) {
-		if (!file.path.startsWith(`${scopeFolder}/`)) continue;
-		const text = await app.vault.read(file);
-		if (!markers.some((m) => text.includes(m))) continue;
-		await app.vault.process(file, (current) =>
-			current.replace(LINK, (whole, target: string, sub: string, display: string | undefined) => {
-				const entry = byOldTarget.get(target) ?? byFile.get(app.metadataCache.getFirstLinkpathDest(target, file.path) as TFile);
-				if (!entry) return whole;
-				const shown = display === undefined ? "" : `|${display === entry.oldBasename ? entry.file.basename : display}`;
-				return `[[${entry.newTarget}${sub}${shown}]]`;
-			}),
-		);
+function needsObsidian(item: TAbstractFile, outside: Set<string>): boolean {
+	return filesIn(item).some((f) => outside.has(f.path));
+}
+
+/** How many renames would go through Obsidian's link updating, each of which may prompt. */
+export function countLinkUpdates(app: App, steps: RenameStep[], scopeBefore: string): number {
+	const outside = linkedFromOutside(app, scopeBefore);
+	return steps.filter((s) => needsObsidian(s.item, outside)).length;
+}
+
+export async function renameAll(app: App, steps: RenameStep[], options: RenameOptions): Promise<void> {
+	const scopeAfter = options.scopeAfter ?? options.scopeBefore;
+	const prior = options.prior ?? [];
+	if (steps.length === 0 && prior.length === 0) return;
+
+	busy++;
+	try {
+		const outside = linkedFromOutside(app, options.scopeBefore);
+		const oldBasename = new Map<TFile, string>();
+		const byTarget = new Map<string, TFile>();
+		const track = (file: TFile, path: string) => byTarget.set(linkTarget(path), file);
+
+		for (const { file, oldPath } of prior) {
+			oldBasename.set(file, oldPath.slice(oldPath.lastIndexOf("/") + 1).replace(/\.[^.]+$/, ""));
+			track(file, oldPath);
+			track(file, file.path);
+		}
+		for (const step of steps) {
+			for (const file of filesIn(step.item)) {
+				if (!oldBasename.has(file)) oldBasename.set(file, file.basename);
+				track(file, file.path);
+			}
+		}
+
+		for (const step of steps) {
+			const to = normalizePath(step.toPath);
+			if (needsObsidian(step.item, outside)) await app.fileManager.renameFile(step.item, to);
+			else await app.vault.rename(step.item, to);
+			for (const file of filesIn(step.item)) track(file, file.path);
+			if (step.alias && step.item instanceof TFile) {
+				const alias = step.alias;
+				await app.fileManager.processFrontMatter(step.item, (fm: Record<string, unknown>) => {
+					const aliases = Array.isArray(fm.aliases) ? fm.aliases : typeof fm.aliases === "string" ? [fm.aliases] : [];
+					if (!aliases.includes(alias)) fm.aliases = [...aliases, alias];
+				});
+			}
+		}
+
+		await fixLinks(app, scopeAfter, byTarget, oldBasename, options.prefixRewrites ?? []);
+	} finally {
+		busy--;
+	}
+}
+
+async function fixLinks(
+	app: App,
+	scope: string,
+	byTarget: Map<string, TFile>,
+	oldBasename: Map<TFile, string>,
+	prefixRewrites: [string, string][],
+): Promise<void> {
+	const entryFor = (file: TFile): LinkTarget => ({
+		newTarget: linkTarget(file.path),
+		oldBasename: oldBasename.get(file) ?? file.basename,
+		basename: file.basename,
+	});
+	const tracked = new Set(oldBasename.keys());
+
+	// Text that marks a note as possibly linking to a renamed file.
+	const markers = [...byTarget.keys()].map((t) => `[[${t}`);
+	for (const [file, old] of oldBasename) markers.push(`|${old}]]`, `[[${file.basename}`);
+	markers.push(...prefixRewrites.map(([from]) => `[[${from}`));
+	const checkAll = markers.length > 2000;
+
+	for (const note of app.vault.getMarkdownFiles()) {
+		if (!inside(note.path, scope)) continue;
+		const text = await app.vault.read(note);
+		if (!checkAll && !markers.some((m) => text.includes(m))) continue;
+		const lookup = (target: string): LinkTarget | undefined => {
+			const known = byTarget.get(target);
+			if (known) return entryFor(known);
+			const dest = app.metadataCache.getFirstLinkpathDest(target, note.path);
+			return dest && tracked.has(dest) ? entryFor(dest) : undefined;
+		};
+		const updated = rewriteLinks(text, lookup, prefixRewrites);
+		if (updated !== text) await app.vault.modify(note, updated);
 	}
 }

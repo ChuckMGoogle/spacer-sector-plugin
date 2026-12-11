@@ -37,7 +37,7 @@ class LinkUpdatesModal extends Modal {
 	onOpen(): void {
 		this.setTitle("Update links automatically?");
 		this.contentEl.createEl("p", {
-			text: `This renames ${this.count} notes. Obsidian is set to ask about updating links each time a note is renamed, so you would be asked ${this.count} times.`,
+			text: `${this.count} of the notes being renamed are linked from notes outside the sector. Obsidian is set to ask about updating links each time such a note is renamed, so you would be asked ${this.count} times. Links inside the sector are updated either way.`,
 		});
 		this.contentEl.createEl("p", {
 			text: "Turning on automatic link updates applies to this vault from now on. You can change it in Settings → Files and links.",
