@@ -38,3 +38,27 @@ export function rewriteLinks(
 		return `${bang}[[${rewritten}${sub}${display === undefined ? "" : `|${display}`}]]`;
 	});
 }
+
+/**
+ * Finds renamed files by any form a link to one of their old paths could
+ * take: the full path or any shorter tail of it, down to the bare name, which
+ * is how Obsidian writes links in its shortest-path format. A tail shared by
+ * two different files matches neither.
+ */
+export class OldPathIndex<T> {
+	private readonly byTail = new Map<string, T | null>();
+
+	add(path: string, item: T): void {
+		const parts = path.split("/");
+		for (let i = 0; i < parts.length; i++) {
+			const tail = parts.slice(i).join("/");
+			const existing = this.byTail.get(tail);
+			if (existing === undefined) this.byTail.set(tail, item);
+			else if (existing !== item) this.byTail.set(tail, null);
+		}
+	}
+
+	find(target: string): T | undefined {
+		return this.byTail.get(target) ?? undefined;
+	}
+}

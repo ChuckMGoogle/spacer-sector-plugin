@@ -34,3 +34,28 @@ describe("rewriteLinks", () => {
 		expect(rewriteLinks("![[Sectors/Alpha/Alpha.base#Orbits here]]", () => undefined, rewrites)).toBe("![[Sectors/Beta/Alpha.base#Orbits here]]");
 	});
 });
+
+import { OldPathIndex } from "../src/vault/links";
+
+describe("OldPathIndex", () => {
+	it("finds files by full path or any tail of it", () => {
+		const index = new OldPathIndex<string>();
+		index.add("Sectors/Alpha/Systems/Alpha 0101", "system");
+		index.add("Sectors/Delta/Systems/Alpha 0101", "system");
+		index.add("Sectors/Alpha/Alpha.base", "base");
+		expect(index.find("Alpha 0101")).toBe("system");
+		expect(index.find("Systems/Alpha 0101")).toBe("system");
+		expect(index.find("Sectors/Alpha/Systems/Alpha 0101")).toBe("system");
+		expect(index.find("Alpha.base")).toBe("base");
+		expect(index.find("Other")).toBeUndefined();
+	});
+
+	it("ignores tails shared by different files", () => {
+		const index = new OldPathIndex<string>();
+		index.add("Sectors/Alpha/Systems/Haven", "system");
+		index.add("Sectors/Alpha/Orbits/Haven", "orbit");
+		expect(index.find("Haven")).toBeUndefined();
+		expect(index.find("Systems/Haven")).toBe("system");
+		expect(index.find("Orbits/Haven")).toBe("orbit");
+	});
+});

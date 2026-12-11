@@ -9,7 +9,7 @@
 // the user's link format, often the bare name, which becomes ambiguous once
 // another sector has a note of the same name.
 import { normalizePath, TAbstractFile, TFile, TFolder, Vault, type App } from "obsidian";
-import { rewriteLinks, type LinkTarget } from "./links";
+import { OldPathIndex, rewriteLinks, type LinkTarget } from "./links";
 
 export interface RenameStep {
 	item: TAbstractFile;
@@ -123,10 +123,12 @@ async function fixLinks(
 		basename: file.basename,
 	});
 	const tracked = new Set(oldBasename.keys());
+	const oldPaths = new OldPathIndex<TFile>();
+	for (const [target, file] of byTarget) oldPaths.add(target, file);
 
 	// Text that marks a note as possibly linking to a renamed file.
 	const markers = [...byTarget.keys()].map((t) => `[[${t}`);
-	for (const [file, old] of oldBasename) markers.push(`|${old}]]`, `[[${file.basename}`);
+	for (const [file, old] of oldBasename) markers.push(`|${old}]]`, `[[${old}`, `[[${file.basename}`);
 	markers.push(...prefixRewrites.map(([from]) => `[[${from}`));
 	const checkAll = markers.length > 2000;
 
@@ -138,7 +140,11 @@ async function fixLinks(
 			const known = byTarget.get(target);
 			if (known) return entryFor(known);
 			const dest = app.metadataCache.getFirstLinkpathDest(target, note.path);
-			return dest && tracked.has(dest) ? entryFor(dest) : undefined;
+			if (dest) return tracked.has(dest) ? entryFor(dest) : undefined;
+			// A broken link: Obsidian may have rewritten it in short form to a
+			// path that a later rename then left behind.
+			const old = oldPaths.find(target);
+			return old ? entryFor(old) : undefined;
 		};
 		const updated = rewriteLinks(text, lookup, prefixRewrites);
 		if (updated !== text) await app.vault.modify(note, updated);
