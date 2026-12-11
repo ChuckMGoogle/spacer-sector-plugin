@@ -133,7 +133,12 @@ export function renameSector(app: App, settings: SpacerSettings, file: TFile): v
 
 			const progress = new Notice(`Renaming sector ${oldName}…`, 0);
 			try {
-				await renameAll(app, steps, { scopeBefore: root, scopeAfter: plan.newRoot, prefixRewrites: plan.prefixRewrites });
+				await renameAll(app, steps, {
+					scopeBefore: root,
+					scopeAfter: plan.newRoot,
+					prefixRewrites: plan.prefixRewrites,
+					onProgress: (p) => progress.setMessage(p.stage === "renaming" ? `Renaming sector ${oldName}: ${p.done} of ${p.total} files` : `Updating links: ${p.done} of ${p.total} notes`),
+				});
 				const newBase = plan.renames.find((r) => r.to.endsWith(".base"));
 				if (newBase) {
 					await app.vault.process(fileAt(app, newBase.to), (text) =>

@@ -321,7 +321,9 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 				if (!(await confirmLinkUpdates(this.app, countMapLinkUpdates(this.app, moves)))) return false;
 				const progress = new Notice(`Moving ${files} map files…`, 0);
 				try {
-					const result = await quietly(() => moveMaps(this.app, moves, (done) => progress.setMessage(`Moving map files: ${done} of ${files}`)));
+					const result = await quietly(() => moveMaps(this.app, moves, (sector, p) =>
+							progress.setMessage(p.stage === "renaming" ? `Moving the maps of ${sector}: ${p.done} of ${p.total}` : `Updating map links in ${sector}: ${p.done} of ${p.total} notes`),
+						));
 					new Notice(
 						`Moved ${result.moved} map files to ${where}.${result.skipped.length > 0 ? ` ${result.skipped.length} were left where they were, because the new folder already has a file of the same name: ${result.skipped.join(", ")}` : ""}`,
 						result.skipped.length > 0 ? 20000 : 5000,

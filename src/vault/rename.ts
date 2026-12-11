@@ -27,7 +27,19 @@ export interface RenameOptions {
 	prior?: { file: TFile; oldPath: string }[];
 	/** Rewrites for links to files that don't exist yet, such as maps. */
 	prefixRewrites?: [string, string][];
+	/** Reports progress: files renamed, then notes checked for links. */
+	onProgress?: (progress: RenameProgress) => void;
 }
+
+export interface RenameProgress {
+	stage: "renaming" | "links";
+	done: number;
+	total: number;
+}
+
+/** Gives Obsidian a moment to redraw during long runs, so the window stays responsive. */
+const YIELD_EVERY = 10;
+const breathe = (): Promise<void> => new Promise((resolve) => window.setTimeout(resolve, 0));
 
 let busy = 0;
 
@@ -93,7 +105,12 @@ export async function renameAll(app: App, steps: RenameStep[], options: RenameOp
 			}
 		}
 
+		let renamed = 0;
 		for (const step of steps) {
+			if (++renamed % YIELD_EVERY === 0) {
+				options.onProgress?.({ stage: "renaming", done: renamed, total: steps.length });
+				await breathe();
+			}
 			const to = normalizePath(step.toPath);
 			if (needsObsidian(step.item, outside)) await app.fileManager.renameFile(step.item, to);
 			else await app.vault.rename(step.item, to);
@@ -107,7 +124,7 @@ export async function renameAll(app: App, steps: RenameStep[], options: RenameOp
 			}
 		}
 
-		await fixLinks(app, scopeAfter, byTarget, oldBasename, options.prefixRewrites ?? []);
+		await fixLinks(app, scopeAfter, byTarget, oldBasename, options.prefixRewrites ?? [], options.onProgress);
 	} finally {
 		busy--;
 	}
@@ -119,6 +136,7 @@ async function fixLinks(
 	byTarget: Map<string, TFile>,
 	oldBasename: Map<TFile, string>,
 	prefixRewrites: [string, string][],
+	onProgress?: (progress: RenameProgress) => void,
 ): Promise<void> {
 	const entryFor = (file: TFile): LinkTarget => ({
 		newTarget: linkTarget(file.path),
@@ -135,8 +153,13 @@ async function fixLinks(
 	markers.push(...prefixRewrites.map(([from]) => `[[${from}`));
 	const checkAll = markers.length > 2000;
 
-	for (const note of app.vault.getMarkdownFiles()) {
-		if (!inside(note.path, scope)) continue;
+	const notes = app.vault.getMarkdownFiles().filter((note) => inside(note.path, scope));
+	let checked = 0;
+	for (const note of notes) {
+		if (++checked % (YIELD_EVERY * 5) === 0) {
+			onProgress?.({ stage: "links", done: checked, total: notes.length });
+			await breathe();
+		}
 		const text = await app.vault.read(note);
 		if (!checkAll && !markers.some((m) => text.includes(m))) continue;
 		const lookup = (target: string): LinkTarget | undefined => {

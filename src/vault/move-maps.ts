@@ -5,7 +5,7 @@ import { isMapFileOf } from "../model/naming";
 import type { SpacerSettings } from "../settings";
 import { joinPath } from "./layout";
 import { mapsFolderFor } from "./maps";
-import { countLinkUpdates, renameAll, type RenameStep } from "./rename";
+import { countLinkUpdates, renameAll, type RenameProgress, type RenameStep } from "./rename";
 
 export interface MapMove {
 	sector: string;
@@ -48,7 +48,7 @@ export interface MoveResult {
 	skipped: string[];
 }
 
-export async function moveMaps(app: App, moves: MapMove[], onProgress?: (done: number) => void): Promise<MoveResult> {
+export async function moveMaps(app: App, moves: MapMove[], onProgress?: (sector: string, progress: RenameProgress) => void): Promise<MoveResult> {
 	const result: MoveResult = { moved: 0, skipped: [] };
 	for (const move of moves) {
 		if (!app.vault.getAbstractFileByPath(move.to)) await app.vault.createFolder(move.to);
@@ -57,9 +57,8 @@ export async function moveMaps(app: App, moves: MapMove[], onProgress?: (done: n
 			if (taken) result.skipped.push(step.item.path);
 			return !taken;
 		});
-		await renameAll(app, steps, { scopeBefore: move.root });
+		await renameAll(app, steps, { scopeBefore: move.root, onProgress: (progress) => onProgress?.(move.sector, progress) });
 		result.moved += steps.length;
-		onProgress?.(result.moved);
 
 		// A sector's own Maps folder, left empty, goes too. A shared folder stays.
 		const old = app.vault.getAbstractFileByPath(move.from);
