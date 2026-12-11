@@ -2,7 +2,7 @@
 // into the folders, notes and front matter to create. Pure: no Obsidian API,
 // so it is tested without a vault. Writing the plan is the note writer's job.
 import type { SpacerSettings } from "../settings";
-import { formatHex, sectorHexNumber, subsectorHexLabel, toSectorHex } from "../model/coordinates";
+import { formatHex, sectorHexNumber, subsectorHexLabel, toSectorHex, type LocalHex } from "../model/coordinates";
 import type { Orbit, StarSystem, Subsector } from "../model/generator";
 import { SECTOR_ID, orbitId, subsectorId, systemId } from "../model/ids";
 import { mapFileName, noteName, orbitPlaceholder, sanitizeName, subsectorPlaceholder, systemPlaceholder } from "../model/naming";
@@ -160,6 +160,102 @@ function cleanText(text: string | undefined): string | undefined {
 	return trimmed ? trimmed : undefined;
 }
 
+export interface SystemNoteInput {
+	path: string;
+	basename: string;
+	alias: string | undefined;
+	placeholder: string;
+	sectorLink: string;
+	subsectorPath: string;
+	origin: Origin;
+	local: LocalHex;
+	system: StarSystem;
+	mapPath: string;
+	notes: string | undefined;
+}
+
+export function buildSystemNote(input: SystemNoteInput): PlannedNote {
+	const { system, local } = input;
+	const hex = sectorHexNumber(local);
+	const notesText = cleanText(input.notes);
+	return {
+		path: input.path,
+		basename: input.basename,
+		placeholder: input.placeholder,
+		spacerType: "system",
+		spacerId: systemId(hex),
+		frontmatter: withAliases(
+			{
+				spacer_type: "system",
+				spacer_id: hex,
+				sector: input.sectorLink,
+				origin: input.origin,
+				subsector: noteLink(input.subsectorPath),
+				hex,
+				subsector_hex: subsectorHexLabel(local),
+				star: system.star.name,
+				star_kind: system.star.kind,
+				event: system.event.name,
+				orbit_count: system.orbits.length,
+			},
+			input.alias,
+		),
+		parentPath: input.subsectorPath,
+		mapPath: input.mapPath,
+		summary: systemSummary(system),
+		children: { heading: "Orbits", view: CHILD_VIEWS.orbits },
+		...(notesText ? { notes: notesText } : {}),
+	};
+}
+
+export interface OrbitNoteInput {
+	path: string;
+	basename: string;
+	alias: string | undefined;
+	placeholder: string;
+	sectorLink: string;
+	systemPath: string;
+	origin: Origin;
+	hex: string;
+	orbit: Orbit;
+	/** Sector seed, for the body's size. */
+	seed: number;
+}
+
+export function buildOrbitNote(input: OrbitNoteInput): PlannedNote {
+	const { orbit, hex } = input;
+	const id = orbitId(hex, orbit.number);
+	const frontmatter: Record<string, FrontmatterValue> = {
+		spacer_type: "orbit",
+		spacer_id: id,
+		sector: input.sectorLink,
+		origin: input.origin,
+		system: noteLink(input.systemPath),
+		hex,
+		orbit: orbit.number,
+		kind: orbit.kind,
+	};
+	if (orbit.planet) {
+		frontmatter.world_type = orbit.planet.name;
+		frontmatter.civilization = orbit.planet.civilization.name;
+		frontmatter.feature = orbit.planet.feature.name;
+	}
+	const scale = rollBodyScale(orbit.kind, input.seed, id);
+	if (scale) Object.assign(frontmatter, scale);
+	const notesText = cleanText(orbit.notes);
+	return {
+		path: input.path,
+		basename: input.basename,
+		placeholder: input.placeholder,
+		spacerType: "orbit",
+		spacerId: id,
+		frontmatter: withAliases(frontmatter, input.alias),
+		parentPath: input.systemPath,
+		summary: orbitSummary(orbit),
+		...(notesText ? { notes: notesText } : {}),
+	};
+}
+
 export function planSector(input: SectorInput, settings: SpacerSettings): SectorPlan {
 	const sector = sanitizeName(input.name);
 	if (!sector) throw new Error("The sector needs a name.");
@@ -263,71 +359,41 @@ export function planSector(input: SectorInput, settings: SpacerSettings): Sector
 		const path = notePath(folders.systems, basename);
 		systemPaths.push(path);
 		const subsectorPath = subsectorPaths.get(subsector.id) as string;
-		const notesText = cleanText(location.notes);
-		notes.push({
-			path,
-			basename,
-			placeholder: systemPlaceholder(sector, hex),
-			spacerType: "system",
-			spacerId: systemId(hex),
-			frontmatter: withAliases(
-				{
-					spacer_type: "system",
-					spacer_id: hex,
-					sector: sectorLink,
-					origin: input.origin,
-					subsector: noteLink(subsectorPath),
-					hex,
-					subsector_hex: subsectorHexLabel(local),
-					star: system.star.name,
-					star_kind: system.star.kind,
-					event: system.event.name,
-					orbit_count: system.orbits.length,
-				},
+		notes.push(
+			buildSystemNote({
+				path,
+				basename,
 				alias,
-			),
-			parentPath: subsectorPath,
-			mapPath: map("system", hex),
-			summary: systemSummary(system),
-			children: { heading: "Orbits", view: CHILD_VIEWS.orbits },
-			...(notesText ? { notes: notesText } : {}),
-		});
+				placeholder: systemPlaceholder(sector, hex),
+				sectorLink,
+				subsectorPath,
+				origin: input.origin,
+				local,
+				system,
+				mapPath: map("system", hex),
+				notes: location.notes,
+			}),
+		);
 	});
 
 	orbitItems.forEach(({ systemIndex, orbitIndex }, index) => {
 		const { system, hex } = located[systemIndex] as (typeof located)[number];
 		const orbit = system.orbits[orbitIndex] as (typeof system.orbits)[number];
 		const { basename, alias } = orbitNames[index] as { basename: string; alias?: string };
-		const id = orbitId(hex, orbit.number);
-		const frontmatter: Record<string, FrontmatterValue> = {
-			spacer_type: "orbit",
-			spacer_id: id,
-			sector: sectorLink,
-			origin: input.origin,
-			system: noteLink(systemPaths[systemIndex] as string),
-			hex,
-			orbit: orbit.number,
-			kind: orbit.kind,
-		};
-		if (orbit.planet) {
-			frontmatter.world_type = orbit.planet.name;
-			frontmatter.civilization = orbit.planet.civilization.name;
-			frontmatter.feature = orbit.planet.feature.name;
-		}
-		const scale = rollBodyScale(orbit.kind, input.seed, id);
-		if (scale) Object.assign(frontmatter, scale);
-		const notesText = cleanText(orbit.notes);
-		notes.push({
-			path: notePath(folders.orbits, basename),
-			basename,
-			placeholder: orbitClaims[index]?.placeholder as string,
-			spacerType: "orbit",
-			spacerId: id,
-			frontmatter: withAliases(frontmatter, alias),
-			parentPath: systemPaths[systemIndex] as string,
-			summary: orbitSummary(orbit),
-			...(notesText ? { notes: notesText } : {}),
-		});
+		notes.push(
+			buildOrbitNote({
+				path: notePath(folders.orbits, basename),
+				basename,
+				alias,
+				placeholder: orbitClaims[index]?.placeholder as string,
+				sectorLink,
+				systemPath: systemPaths[systemIndex] as string,
+				origin: input.origin,
+				hex,
+				orbit,
+				seed: input.seed,
+			}),
+		);
 	});
 
 	const folderList = [folders.root, folders.subsectors, folders.systems, folders.orbits, folders.maps, folders.bases];

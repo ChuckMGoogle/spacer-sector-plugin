@@ -9,6 +9,7 @@ import { findSectorNote, readSector } from "./vault/reader";
 import type { SectorPlan } from "./vault/plan";
 import { planGeneratedSector, planImportedSector } from "./vault/sources";
 import { writePlan } from "./vault/writer";
+import { addOrbit, addSystem, discoverSystem, isSubsectorNote, isSystemNote } from "./commands/additions";
 import { createRenameListener, renameCurrentNote, renameSector } from "./commands/rename";
 import { sectorNoteOf, spacerType } from "./commands/sector-notes";
 import { confirmLinkUpdates } from "./ui/link-updates";
@@ -20,7 +21,7 @@ interface Action {
 	name: string;
 	icon: string;
 	/** Menu items are grouped, with separators between groups. */
-	group: "sector" | "note";
+	group: "sector" | "play" | "note";
 	isAvailable: (file: TFile | null) => boolean;
 	run: (file: TFile | null) => void;
 }
@@ -87,6 +88,30 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 				group: "sector",
 				isAvailable: () => true,
 				run: () => this.importSector(),
+			},
+			{
+				id: "discover-system",
+				name: "Discover system here",
+				icon: "telescope",
+				group: "play",
+				isAvailable: (file) => isSubsectorNote(this.app, file),
+				run: (file) => file && discoverSystem(this.app, this.settings, file),
+			},
+			{
+				id: "add-system",
+				name: "Add system",
+				icon: "sun",
+				group: "play",
+				isAvailable: (file) => isSubsectorNote(this.app, file),
+				run: (file) => file && addSystem(this.app, this.settings, file),
+			},
+			{
+				id: "add-orbit",
+				name: "Add orbit",
+				icon: "circle-plus",
+				group: "play",
+				isAvailable: (file) => isSystemNote(this.app, file),
+				run: (file) => file && addOrbit(this.app, this.settings, file),
 			},
 			{
 				id: "rename",

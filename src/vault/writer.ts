@@ -1,9 +1,9 @@
 // Writes a sector plan into the vault. Only creates: it refuses to start if
 // any planned file or the sector folder already exists, so it never
 // overwrites anything.
-import { normalizePath, type App } from "obsidian";
+import { normalizePath, type App, type TFile } from "obsidian";
 import { renderBase } from "./base";
-import type { SectorPlan } from "./plan";
+import type { PlannedNote, SectorPlan } from "./plan";
 import { indexPlan, renderNote } from "./render";
 
 export interface WriteProgress {
@@ -43,4 +43,33 @@ export async function writePlan(app: App, plan: SectorPlan, onProgress?: (p: Wri
 		done++;
 		if (onProgress && (done % 50 === 0 || done === total)) onProgress({ done, total });
 	}
+}
+
+/** A note that is only an ancestor for up-links: just its path and parent. */
+export function ancestor(path: string, parentPath?: string): PlannedNote {
+	return {
+		path,
+		basename: path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, ""),
+		placeholder: "",
+		spacerType: "sector",
+		spacerId: "",
+		frontmatter: {},
+		summary: [],
+		...(parentPath ? { parentPath } : {}),
+	};
+}
+
+/**
+ * Creates notes added to an existing sector. Ancestors supply the up-links;
+ * they are not written. Refuses if any of the notes already exists.
+ */
+export async function createNotes(app: App, notes: PlannedNote[], ancestors: PlannedNote[], basePath: string): Promise<TFile[]> {
+	const inVault = new Set(app.vault.getAllLoadedFiles().map((f) => f.path.toLowerCase()));
+	const clash = notes.find((n) => inVault.has(normalizePath(n.path).toLowerCase()));
+	if (clash) throw new Error(`Already in the vault: ${clash.path}`);
+	const plan = { sector: "", seed: 0, folders: [], notes: [...ancestors, ...notes], basePath, mapPaths: [], warnings: [] } satisfies SectorPlan;
+	const byPath = indexPlan(plan);
+	const created: TFile[] = [];
+	for (const note of notes) created.push(await app.vault.create(normalizePath(note.path), renderNote(note, plan, byPath)));
+	return created;
 }

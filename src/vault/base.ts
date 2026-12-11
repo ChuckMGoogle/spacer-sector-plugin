@@ -84,7 +84,7 @@ export function renderBase(plan: SectorPlan): string {
 	const placeholder = [
 		'if(spacer_type == "subsector", sector.asFile().basename + " Subsector " + spacer_id,',
 		' if(spacer_type == "system", sector.asFile().basename + " " + hex,',
-		' if(spacer_type == "orbit", system.asFile().basename + " Orbit " + orbit, file.basename)))',
+		' if(spacer_type == "orbit", system.asFile().basename + " Orbit " + orbit, "")))',
 	].join("");
 	return [
 		"filters:",
