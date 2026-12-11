@@ -20,7 +20,9 @@ export interface WorldInfo {
 const MARGIN = 20;
 const SIDE = 180;
 const TITLE = 64;
-const LEGEND_ROW = 22;
+const LEGEND_ROW = 28;
+const LEGEND_FONT = 15;
+const SWATCH = 16;
 const OUTLINE = "#11151c";
 
 /** The id of the title text, which renames update in place. */
@@ -118,23 +120,23 @@ export function renderWorldMap(world: World, info: WorldInfo): string {
 	// Legend: only what the map shows, in TERRAINS order.
 	const items: LegendItem[] = (Object.keys(TERRAINS) as Terrain[])
 		.filter((t) => used.has(t))
-		.map((t) => ({ label: TERRAINS[t].name, swatch: (x, y) => el("rect", { x, y: y - 11, width: 14, height: 14, rx: 2, fill: TERRAINS[t].colour }) }));
-	if (caves) items.push({ label: "Caves", swatch: (x, y) => el("rect", { x, y: y - 11, width: 14, height: 14, rx: 2, fill: "#6e645c" }) + caveMark(x + 7, y - 4, 10) });
-	if (storms) items.push({ label: "Storm belt", swatch: (x, y) => el("rect", { x, y: y - 11, width: 14, height: 14, rx: 2, fill: "#2e8090" }) + el("rect", { x, y: y - 11, width: 14, height: 14, rx: 2, fill: "url(#storm)" }) });
-	if (cities) items.push({ label: "Floating city", swatch: (x, y) => el("rect", { x, y: y - 11, width: 14, height: 14, rx: 2, fill: "#2e8090" }) + cityMark(x + 7, y - 4, 12) });
+		.map((t) => ({ label: TERRAINS[t].name, swatch: (x, y) => el("rect", { x, y: y - 13, width: SWATCH, height: SWATCH, rx: 2, fill: TERRAINS[t].colour }) }));
+	if (caves) items.push({ label: "Caves", swatch: (x, y) => el("rect", { x, y: y - 13, width: SWATCH, height: SWATCH, rx: 2, fill: "#6e645c" }) + caveMark(x + 8, y - 5, 12) });
+	if (storms) items.push({ label: "Storm belt", swatch: (x, y) => el("rect", { x, y: y - 13, width: SWATCH, height: SWATCH, rx: 2, fill: "#2e8090" }) + el("rect", { x, y: y - 13, width: SWATCH, height: SWATCH, rx: 2, fill: "url(#storm)" }) });
+	if (cities) items.push({ label: "Floating city", swatch: (x, y) => el("rect", { x, y: y - 13, width: SWATCH, height: SWATCH, rx: 2, fill: "#2e8090" }) + cityMark(x + 8, y - 5, 14) });
 
 	const legend: string[] = [];
 	let x = MARGIN;
 	let row = 0;
-	const legendTop = top + mapHeight + 30;
+	const legendTop = top + mapHeight + 34;
 	for (const item of items) {
-		const itemWidth = 24 + item.label.length * 7 + 18;
+		const itemWidth = 26 + item.label.length * 8.5 + 20;
 		if (x + itemWidth > width - MARGIN) {
 			x = MARGIN;
 			row++;
 		}
 		const y = legendTop + row * LEGEND_ROW;
-		legend.push(item.swatch(x, y) + text(item.label, { x: x + 20, y, "font-size": 12, fill: PALETTE.text }));
+		legend.push(item.swatch(x, y) + text(item.label, { x: x + 23, y, "font-size": LEGEND_FONT, fill: PALETTE.text }));
 		x += itemWidth;
 	}
 	const height = legendTop + (row + 1) * LEGEND_ROW - 6 + MARGIN;
