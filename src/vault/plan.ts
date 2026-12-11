@@ -2,8 +2,8 @@
 // into the folders, notes and front matter to create. Pure: no Obsidian API,
 // so it is tested without a vault. Writing the plan is the note writer's job.
 import type { SpacerSettings } from "../settings";
-import { sectorHexNumber, subsectorHexLabel } from "../model/coordinates";
-import type { Subsector } from "../model/generator";
+import { formatHex, sectorHexNumber, subsectorHexLabel, toSectorHex } from "../model/coordinates";
+import type { Orbit, StarSystem, Subsector } from "../model/generator";
 import { SECTOR_ID, orbitId, subsectorId, systemId } from "../model/ids";
 import { mapFileName, noteName, orbitPlaceholder, sanitizeName, subsectorPlaceholder, systemPlaceholder } from "../model/naming";
 import type { Origin, SpacerType } from "../model/types";
@@ -35,7 +35,24 @@ export interface PlannedNote {
 	notes?: string;
 	/** Notes attached to empty hexes; subsector notes only. */
 	locationNotes?: LocationNote[];
+	/** Lines of the generated summary, as rolled when the note was made. */
+	summary: string[];
+	/** Embedded Bases view listing the note's children. */
+	children?: ChildrenView;
 }
+
+export interface ChildrenView {
+	heading: string;
+	/** View name in the sector's .base file. */
+	view: string;
+}
+
+/** Names of the views in each sector's .base file that notes embed. */
+export const CHILD_VIEWS = {
+	subsectors: "Subsectors",
+	systems: "Systems here",
+	orbits: "Orbits here",
+} as const;
 
 export interface SectorPlan {
 	sector: string;
@@ -106,6 +123,38 @@ function withAliases(frontmatter: Record<string, FrontmatterValue>, alias: strin
 	return frontmatter;
 }
 
+function described(name: string, tags: readonly string[]): string {
+	return tags.length > 0 ? `${name} (${tags.join(", ")})` : name;
+}
+
+function systemSummary(system: StarSystem): string[] {
+	return [`**Star:** ${described(system.star.name, system.star.tags)}`, `**Event:** ${system.event.name}`];
+}
+
+function orbitSummary(orbit: Orbit): string[] {
+	const lines = [`**Orbit ${orbit.number}:** ${described(orbit.name, orbit.tags)}`];
+	if (orbit.planet) {
+		lines.push(
+			`**World type:** ${orbit.planet.name}. ${orbit.planet.description}`,
+			`**Civilization:** ${described(orbit.planet.civilization.name, orbit.planet.civilization.tags)}`,
+			`**Feature:** ${described(orbit.planet.feature.name, orbit.planet.feature.tags)}`,
+		);
+	}
+	return lines;
+}
+
+function subsectorSummary(id: string): string[] {
+	const first = toSectorHex({ subsector: id, x: 1, y: 1 });
+	const last = toSectorHex({ subsector: id, x: 8, y: 10 });
+	return [`**Subsector ${id}:** sector hexes ${formatHex(first.x, first.y)}–${formatHex(last.x, last.y)}`];
+}
+
+function sectorSummary(threshold: number | undefined): string[] {
+	const lines = ["**Subsectors:** A–P, in a 4×4 grid with A–D on the top row"];
+	if (threshold !== undefined) lines.push(`**Systems:** a hex holds a system on a d6 roll of ${threshold}${threshold < 6 ? "+" : ""}`);
+	return lines;
+}
+
 function cleanText(text: string | undefined): string | undefined {
 	const trimmed = text?.trim();
 	return trimmed ? trimmed : undefined;
@@ -144,6 +193,8 @@ export function planSector(input: SectorInput, settings: SpacerSettings): Sector
 		spacerId: SECTOR_ID,
 		frontmatter: withAliases(sectorFrontmatter, sector !== input.name.trim() ? input.name.trim() : undefined),
 		mapPath: map("sector"),
+		summary: sectorSummary(input.threshold),
+		children: { heading: "Subsectors", view: CHILD_VIEWS.subsectors },
 	});
 
 	// Subsector notes
@@ -175,6 +226,8 @@ export function planSector(input: SectorInput, settings: SpacerSettings): Sector
 			),
 			parentPath: sectorPath,
 			mapPath: map("subsector", subsector.id),
+			summary: subsectorSummary(subsector.id),
+			children: { heading: "Systems", view: CHILD_VIEWS.systems },
 			...(locationNotes.length > 0 ? { locationNotes } : {}),
 		});
 	});
@@ -235,6 +288,8 @@ export function planSector(input: SectorInput, settings: SpacerSettings): Sector
 			),
 			parentPath: subsectorPath,
 			mapPath: map("system", hex),
+			summary: systemSummary(system),
+			children: { heading: "Orbits", view: CHILD_VIEWS.orbits },
 			...(notesText ? { notes: notesText } : {}),
 		});
 	});
@@ -270,6 +325,7 @@ export function planSector(input: SectorInput, settings: SpacerSettings): Sector
 			spacerId: id,
 			frontmatter: withAliases(frontmatter, alias),
 			parentPath: systemPaths[systemIndex] as string,
+			summary: orbitSummary(orbit),
 			...(notesText ? { notes: notesText } : {}),
 		});
 	});

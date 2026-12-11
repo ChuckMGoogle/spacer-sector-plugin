@@ -1,0 +1,117 @@
+import { App, FuzzySuggestModal, Modal, Setting, TFile } from "obsidian";
+
+export interface SectorOptions {
+	name: string;
+	threshold: number;
+}
+
+/** Asks for a sector name and, when generating, the system threshold. */
+export class SectorOptionsModal extends Modal {
+	private name = "";
+	private threshold = 6;
+	private submitted = false;
+
+	constructor(
+		app: App,
+		private readonly heading: string,
+		private readonly askThreshold: boolean,
+		private readonly onSubmit: (options: SectorOptions) => void,
+	) {
+		super(app);
+	}
+
+	onOpen(): void {
+		const { contentEl } = this;
+		this.setTitle(this.heading);
+
+		new Setting(contentEl)
+			.setName("Sector name")
+			.setDesc("Used for the sector's folder and note, and in placeholder names.")
+			.addText((text) => {
+				text.setPlaceholder("Alpha").onChange((value) => (this.name = value));
+				text.inputEl.addEventListener("keydown", (event) => {
+					if (event.key === "Enter") this.submit();
+				});
+				window.setTimeout(() => text.inputEl.focus(), 0);
+			});
+
+		if (this.askThreshold) {
+			new Setting(contentEl)
+				.setName("System threshold")
+				.setDesc("A hex holds a system when its d6 roll is at least this. 6 gives about one hex in six.")
+				.addDropdown((dropdown) => {
+					for (let t = 1; t <= 6; t++) dropdown.addOption(String(t), `${t}${t < 6 ? "+" : ""}`);
+					dropdown.setValue(String(this.threshold)).onChange((value) => (this.threshold = Number(value)));
+				});
+		}
+
+		new Setting(contentEl).addButton((button) =>
+			button
+				.setButtonText("Create")
+				.setCta()
+				.onClick(() => this.submit()),
+		);
+	}
+
+	private submit(): void {
+		if (this.submitted || !this.name.trim()) return;
+		this.submitted = true;
+		this.close();
+		this.onSubmit({ name: this.name.trim(), threshold: this.threshold });
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+const OUTSIDE = "Choose a file outside the vault…";
+
+/** Picks a JSON export: one in the vault (under the import folder, if set), or any file through the system picker. */
+export class ImportFileModal extends FuzzySuggestModal<TFile | typeof OUTSIDE> {
+	constructor(
+		app: App,
+		private readonly importFolder: string,
+		private readonly onPick: (text: string, fileName: string) => void,
+		private readonly onError: (error: unknown) => void,
+	) {
+		super(app);
+		this.setPlaceholder("Choose a sector JSON export");
+	}
+
+	getItems(): (TFile | typeof OUTSIDE)[] {
+		const folder = this.importFolder.replace(/^\/+|\/+$/g, "");
+		const files = this.app.vault
+			.getFiles()
+			.filter((f) => f.extension === "json" && !f.path.startsWith(`${this.app.vault.configDir}/`))
+			.filter((f) => !folder || f.path.startsWith(`${folder}/`))
+			.sort((a, b) => a.path.localeCompare(b.path));
+		return [OUTSIDE, ...files];
+	}
+
+	getItemText(item: TFile | typeof OUTSIDE): string {
+		return item === OUTSIDE ? OUTSIDE : item.path;
+	}
+
+	onChooseItem(item: TFile | typeof OUTSIDE): void {
+		if (item !== OUTSIDE) {
+			this.app.vault.cachedRead(item).then(
+				(text) => this.onPick(text, item.name),
+				(error: unknown) => this.onError(error),
+			);
+			return;
+		}
+		const input = document.createElement("input");
+		input.type = "file";
+		input.accept = ".json,application/json";
+		input.addEventListener("change", () => {
+			const file = input.files?.[0];
+			if (!file) return;
+			file.text().then(
+				(text) => this.onPick(text, file.name),
+				(error: unknown) => this.onError(error),
+			);
+		});
+		input.click();
+	}
+}
