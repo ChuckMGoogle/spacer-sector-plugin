@@ -2,7 +2,7 @@
 import { Notice, type App, type TFile } from "obsidian";
 import type { SpacerSettings } from "../settings";
 import { ALL_MAPS, ownMap } from "../render/targets";
-import { confirm } from "../ui/modals";
+import { choose, confirm } from "../ui/modals";
 import { refreshMaps } from "../vault/maps";
 import { drawWorldMap, drawWorldMaps, existingWorldMap, isWorldNote, worldsWithoutMaps } from "../vault/world-maps";
 import { sectorNoteOf } from "./sector-notes";
@@ -77,16 +77,20 @@ export async function generateAllMaps(app: App, settings: SpacerSettings, file: 
 	const sectorNote = sectorNoteOf(app, file);
 	if (!sectorNote) return;
 	let worlds = worldsWithoutMaps(app, settings, sectorNote);
-	if (
-		worlds.length > ASK_ABOVE &&
-		!(await confirm(
+	if (worlds.length > ASK_ABOVE) {
+		const choice = await choose(
 			app,
 			`Draw ${worlds.length} world maps?`,
-			`${sectorNote.basename} has ${worlds.length} habitable and rocky worlds without maps, which would add about ${Math.round((worlds.length * 60) / 1024)} MB to the vault. Without them, the sector, subsector and system maps are still redrawn, and you can draw any world's map from its note.`,
-			"Draw world maps",
-		))
-	)
-		worlds = [];
+			`${sectorNote.basename} has ${worlds.length} habitable and rocky worlds without maps. Drawing them all would add about ${Math.round((worlds.length * 60) / 1024)} MB to the vault.\n\nSkip world maps to redraw only the sector, subsector and system maps. You can still draw any world's map from its note.`,
+			[
+				{ value: "all", label: "Draw world maps", cta: true },
+				{ value: "skip", label: "Skip world maps" },
+				{ value: "cancel", label: "Cancel" },
+			],
+		);
+		if (choice === undefined || choice === "cancel") return;
+		if (choice === "skip") worlds = [];
+	}
 	const progress = new Notice(`Drawing the maps of ${sectorNote.basename}…`, 0);
 	try {
 		const written = await refreshMaps(app, settings, sectorNote, ALL_MAPS);
