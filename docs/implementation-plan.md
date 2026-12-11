@@ -294,3 +294,12 @@ Users can copy and edit them. This requires an Obsidian version with the Bases c
 - Final ranges for size and water fraction, after seeing the first maps.
 - Which zoom-and-pan map plugin to target in phase 3.
 - Whether to add a best-effort export to the web generator later.
+
+## 15. Waiting room
+
+Possible features, not scheduled. Each waits until there is a need for it.
+
+- **Renumber orbits.** Deleting an orbit leaves a gap in the numbering, which is intended: an orbit number is a position around the star. A deliberate **Renumber orbits** command on a system note could close the gaps. It would:
+  - rename the orbit notes still on placeholders and their map files;
+  - change their `spacer_id`;
+  - keep each world's terrain by storing the seed id the world was first drawn with, since the map seed comes from `spacer_id`.
