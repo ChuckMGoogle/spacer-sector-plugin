@@ -37,7 +37,12 @@ export class SpacerSettingTab extends PluginSettingTab {
 				text.setPlaceholder("Inside each sector").setValue(settings.mapsFolder);
 				text.inputEl.addEventListener("change", () => {
 					// Shows the setting in effect: the new folder, or the old one after Cancel.
-					void this.plugin.changeMapsFolder(text.getValue()).then(() => text.setValue(settings.mapsFolder));
+					// The braces matter: Obsidian components have a then() method, so
+					// returning one from a promise callback makes the promise wait on it
+					// forever.
+					void this.plugin.changeMapsFolder(text.getValue()).then(() => {
+						text.setValue(settings.mapsFolder);
+					});
 				});
 			});
 		folder("Bases folder", "Leave empty to keep each sector's .base file in its folder, or name a shared folder.", "basesFolder", "Inside each sector");
