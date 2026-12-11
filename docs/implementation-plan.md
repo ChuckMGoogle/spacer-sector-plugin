@@ -66,6 +66,7 @@ The layout follows the hierarchy (changed 2026-12-11, replacing the earlier one-
 ```
 
 - Subsector and system notes are folder notes: a note inside a folder of the same name. Renaming either renames the other; a system's unnamed orbits follow its name.
+- Clicking a breadcrumb for a sector, subsector or system folder opens its note. Obsidian has no breadcrumb API, so this reads the view header's markup and falls back to Obsidian's default (reveal in the file explorer) if the markup changes.
 - There are no intermediate `Systems/` or `Orbits/` folders: they would add a breadcrumb level without adding information. Folder paths are built in one place (`src/vault/layout.ts`), so adding them later is a small change.
 - Names are unique per folder, compared ignoring case. Two systems in different subsectors may share a name. A subsector can't be called `Maps`.
 - Sectors created with the earlier layout are not migrated. Their notes keep working; a subsector or system note counts as a folder note only when it sits in a folder of its own name, so renames there never rename the shared type folders. Systems added to such a sector get the nested layout.
