@@ -239,7 +239,7 @@ Maps are SVG files in the sector's `Maps` folder, or in a shared folder if you s
 
 Sector, subsector and system maps are redrawn from the notes whenever something they show changes, so **don't edit those map files by hand**: your changes would be lost.
 
-**Click a hex** on a sector or subsector map shown in a note to get a menu for that hex: open its system, or explore it, discover a system there or add one by hand. On the sector map, the menu also opens the hex's subsector.
+**Click a hex** on a sector or subsector map shown in a note. A hex with a system opens the system's note (Cmd-click or Ctrl-click opens it in a new tab). Any other hex gets a menu: explore it, discover a system there or add one by hand. On the sector map, the menu also opens the hex's subsector.
 
 ### World maps
 

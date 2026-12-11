@@ -1,6 +1,6 @@
-// Clicking a hex on a sector or subsector map embedded in a note opens a menu
-// of what can be done there: open its system, explore it, or add a system.
-import { Menu, TFile, type App, type Plugin } from "obsidian";
+// Clicking a hex on a sector or subsector map embedded in a note opens its
+// system, or a menu of what can be done there: explore it, or add a system.
+import { Keymap, Menu, TFile, type App, type Plugin } from "obsidian";
 import type { SpacerSettings } from "../settings";
 import { sectorHexNumber, subsectorHexLabel, type LocalHex } from "../model/coordinates";
 import { emptyHexesOf, explorationOf } from "../model/exploration";
@@ -101,16 +101,15 @@ export function registerMapClicks(plugin: Plugin, settings: SpacerSettings, acti
 		const empty = subsectorNote ? emptyHexesOf(app.metadataCache.getFileCache(subsectorNote)?.frontmatter) : [];
 		const unexplored = exploration !== undefined && !system && !empty.includes(hex);
 
+		// A system's hex has one obvious action: open it, in a new tab on Cmd/Ctrl-click, as links do.
+		if (system) {
+			void app.workspace.getLeaf(Keymap.isModEvent(event)).openFile(system);
+			return;
+		}
+
 		const menu = new Menu();
 		menu.addItem((item) => item.setTitle(`Hex ${hex} (${subsectorHexLabel(local)})`).setIsLabel(true));
-		if (system) {
-			menu.addItem((item) =>
-				item
-					.setTitle(`Open ${system.basename}`)
-					.setIcon("sun")
-					.onClick(() => void app.workspace.getLeaf(false).openFile(system)),
-			);
-		} else if (subsectorNote) {
+		if (subsectorNote) {
 			if (unexplored) menu.addItem((item) => item.setTitle("Explore hex").setIcon("compass").onClick(() => actions.exploreHex(subsectorNote, local)));
 			else if (exploration) menu.addItem((item) => item.setTitle("Explored: empty").setIsLabel(true));
 			menu.addItem((item) => item.setTitle("Discover system here").setIcon("telescope").onClick(() => actions.discoverSystem(subsectorNote, local)));
