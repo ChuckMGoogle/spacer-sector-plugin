@@ -3,6 +3,7 @@
 // read from the vault alike.
 import { parseSectorHex, toLocalHex, type LocalHex } from "../model/coordinates";
 import { parseSpacerId } from "../model/ids";
+import { emptyHexesOf, explorationOf, exploredHexes, type Exploration } from "../model/exploration";
 import { orbitPlaceholder, subsectorPlaceholder, systemPlaceholder } from "../model/naming";
 
 export interface NoteRecord {
@@ -41,13 +42,22 @@ export interface MapModel {
 	sector: string;
 	subsectors: Map<string, MapSubsector>;
 	systems: MapSystem[];
+	/** Set for a sector explored hex by hex. */
+	exploration?: Exploration;
+	/** Sector hexes explored: holding a system or found empty. Meaningful only with `exploration`. */
+	explored: Set<string>;
 }
+
+/** True when a hex should be drawn as not explored yet. */
+export const isUnexplored = (model: MapModel, hex: string): boolean => model.exploration !== undefined && !model.explored.has(hex);
 
 const str = (v: unknown): string => (typeof v === "string" || typeof v === "number" ? String(v) : "");
 
 export function buildModel(sector: string, records: readonly NoteRecord[]): MapModel {
 	const subsectors = new Map<string, MapSubsector>();
 	const systems = new Map<string, MapSystem>();
+	const empty: string[] = [];
+	let exploration: Exploration | undefined;
 	const orbits: { hex: string; number: number; record: NoteRecord }[] = [];
 
 	for (const record of records) {
@@ -57,7 +67,10 @@ export function buildModel(sector: string, records: readonly NoteRecord[]): MapM
 		} catch {
 			continue;
 		}
-		if (id.type === "subsector") {
+		if (id.type === "sector") {
+			exploration = explorationOf(record.frontmatter);
+		} else if (id.type === "subsector") {
+			empty.push(...emptyHexesOf(record.frontmatter));
 			const placeholder = subsectorPlaceholder(sector, id.subsector);
 			subsectors.set(id.subsector, {
 				id: id.subsector,
@@ -93,5 +106,11 @@ export function buildModel(sector: string, records: readonly NoteRecord[]): MapM
 	}
 	for (const system of systems.values()) system.orbits.sort((a, b) => a.number - b.number);
 
-	return { sector, subsectors, systems: [...systems.values()].sort((a, b) => a.hex.localeCompare(b.hex)) };
+	return {
+		sector,
+		subsectors,
+		systems: [...systems.values()].sort((a, b) => a.hex.localeCompare(b.hex)),
+		...(exploration ? { exploration } : {}),
+		explored: exploredHexes(systems.keys(), empty),
+	};
 }

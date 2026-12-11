@@ -3,7 +3,7 @@
 import { sectorHexNumber, subsectorHexLabel } from "../model/coordinates";
 import { gridSize, hexCenter, hexCorners, hexHeight, type HexGeometry } from "./hexgrid";
 import { starGlyph } from "./glyphs";
-import type { MapModel } from "./model";
+import { isUnexplored, type MapModel } from "./model";
 import { PALETTE, document, el, points, text } from "./svg";
 
 const RADIUS = 48;
@@ -26,10 +26,12 @@ export function renderSubsectorMap(model: MapModel, subsector: string): string {
 			const hex = sectorHexNumber(local);
 			const [cx, cy] = hexCenter(g, x, y);
 			const system = systems.get(hex);
+			const unexplored = isUnexplored(model, hex);
 			const parts = [
-				el("polygon", { points: points(hexCorners(g, x, y)), fill: PALETTE.hexFill, stroke: PALETTE.hexStroke, "stroke-width": 1 }),
-				text(hex, { x: cx, y: cy - h * 0.29, "text-anchor": "middle", "font-size": 11, fill: PALETTE.dimText }),
+				el("polygon", { points: points(hexCorners(g, x, y)), fill: unexplored ? PALETTE.unexplored : PALETTE.hexFill, stroke: PALETTE.hexStroke, "stroke-width": 1 }),
+				text(hex, { x: cx, y: cy - h * 0.29, "text-anchor": "middle", "font-size": 11, fill: unexplored ? PALETTE.faint : PALETTE.dimText }),
 			];
+			if (unexplored) parts.push(text("unexplored", { x: cx, y: cy + 4, "text-anchor": "middle", "font-size": 10, "font-style": "italic", fill: PALETTE.faint }));
 			if (system) {
 				parts.push(starGlyph(system.starKind, cx, cy - 2, RADIUS * 0.19));
 				if (system.name) {
@@ -44,6 +46,7 @@ export function renderSubsectorMap(model: MapModel, subsector: string): string {
 						id: `hex-${hex}`,
 						"data-hex": hex,
 						"data-local": subsectorHexLabel(local),
+						...(model.exploration ? { "data-explored": String(!unexplored) } : {}),
 						...(system ? { "data-star": system.starKind, "data-name": system.label, "data-orbits": system.orbits.length } : {}),
 					},
 					parts.join(""),

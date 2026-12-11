@@ -21,7 +21,7 @@ export interface WriteProgress {
 export function existingPaths(app: App, plan: SectorPlan): string[] {
 	const inVault = new Set(app.vault.getAllLoadedFiles().map((f) => f.path.toLowerCase()));
 	const root = plan.folders[0];
-	const paths = [...(root ? [root] : []), plan.basePath, ...plan.notes.map((n) => n.path), ...plan.mapPaths];
+	const paths = [...(root ? [root] : []), plan.basePath, ...plan.notes.map((n) => n.path), ...plan.mapPaths, ...(plan.files ?? []).map((f) => f.path)];
 	return paths.filter((p) => inVault.has(normalizePath(p).toLowerCase()));
 }
 
@@ -37,6 +37,7 @@ export async function writePlan(app: App, plan: SectorPlan, onProgress?: (p: Wri
 	}
 
 	await app.vault.create(normalizePath(plan.basePath), renderBase(plan));
+	for (const file of plan.files ?? []) await app.vault.create(normalizePath(file.path), file.text);
 
 	const byPath = indexPlan(plan);
 	const total = plan.notes.length;

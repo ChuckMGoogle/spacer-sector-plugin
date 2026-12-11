@@ -3,7 +3,7 @@
 import { SECTOR_HEIGHT, SECTOR_WIDTH, SUBSECTOR_IDS, formatHex, toLocalHex } from "../model/coordinates";
 import { edgeNeighbours, gridSize, hexCenter, hexCorners, type HexGeometry } from "./hexgrid";
 import { starGlyph } from "./glyphs";
-import type { MapModel } from "./model";
+import { isUnexplored, type MapModel } from "./model";
 import { PALETTE, document, el, points, round, text } from "./svg";
 
 const RADIUS = 14;
@@ -25,13 +25,15 @@ export function renderSectorMap(model: MapModel): string {
 			const hex = formatHex(col, row);
 			const corners = hexCorners(g, col, row);
 			const subsector = subsectorOf(col, row);
+			const unexplored = isUnexplored(model, hex);
 			hexes.push(
 				el("polygon", {
 					id: `hex-${hex}`,
 					"data-hex": hex,
 					"data-subsector": subsector,
+					...(model.exploration ? { "data-explored": String(!unexplored) } : {}),
 					points: points(corners),
-					fill: PALETTE.hexFill,
+					fill: unexplored ? PALETTE.unexplored : PALETTE.hexFill,
 					stroke: PALETTE.hexStroke,
 					"stroke-width": 0.6,
 				}),
@@ -85,6 +87,18 @@ export function renderSectorMap(model: MapModel): string {
 
 	const body = [
 		text(`Sector ${model.sector}`, { x: MARGIN, y: MARGIN + 18, "font-size": 20, "font-weight": "bold", fill: PALETTE.text }),
+		...(model.exploration
+			? [
+					text(`${model.explored.size.toLocaleString("en-US")} of ${(SECTOR_WIDTH * SECTOR_HEIGHT).toLocaleString("en-US")} hexes explored`, {
+						id: "explored-count",
+						x: width - MARGIN,
+						y: MARGIN + 18,
+						"text-anchor": "end",
+						"font-size": 13,
+						fill: PALETTE.dimText,
+					}),
+				]
+			: []),
 		el("g", { id: "hexes" }, hexes.join("")),
 		el("g", { id: "subsector-labels" }, labels.join("")),
 		el("path", { id: "subsector-boundaries", d: boundary.join(""), fill: "none", stroke: PALETTE.boundary, "stroke-width": 1.6, "stroke-linecap": "round" }),

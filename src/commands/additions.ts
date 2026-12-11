@@ -21,7 +21,7 @@ import { AddOrbitModal, AddSystemModal, HexPickerModal } from "../ui/forms";
 import { readSectorContext, spacerType, type SectorContext } from "./sector-notes";
 import { redrawFor } from "./rename";
 
-interface Addition {
+export interface Addition {
 	context: SectorContext;
 	add: AdditionContext;
 	basePath: string;
@@ -31,7 +31,7 @@ function namesIn(app: App, folder: string): Set<string> {
 	return new Set(app.vault.getMarkdownFiles().filter((f) => f.parent?.path === folder).map((f) => f.basename));
 }
 
-function additionFor(app: App, settings: SpacerSettings, file: TFile): Addition | undefined {
+export function additionFor(app: App, settings: SpacerSettings, file: TFile): Addition | undefined {
 	const context = readSectorContext(app, file);
 	if (!context) return undefined;
 	const { sectorNote, root } = context;
@@ -59,7 +59,7 @@ function emptyHexes(addition: Addition, subsector: string): LocalHex[] {
 	return subsectorHexes(subsector).filter((h) => !occupied.has(sectorHexNumber(h)));
 }
 
-async function create(app: App, added: Added, ancestors: PlannedNote[], basePath: string): Promise<TFile | undefined> {
+export async function create(app: App, added: Added, ancestors: PlannedNote[], basePath: string): Promise<TFile | undefined> {
 	if ("error" in added) {
 		new Notice(added.error);
 		return undefined;
@@ -75,7 +75,7 @@ async function create(app: App, added: Added, ancestors: PlannedNote[], basePath
 }
 
 /** The subsector of a subsector note, if it is one. */
-function subsectorOf(app: App, file: TFile): string | undefined {
+export function subsectorOf(app: App, file: TFile): string | undefined {
 	if (spacerType(app, file) !== "subsector") return undefined;
 	const id = String(app.metadataCache.getFileCache(file)?.frontmatter?.spacer_id ?? "");
 	const parsed = (() => {

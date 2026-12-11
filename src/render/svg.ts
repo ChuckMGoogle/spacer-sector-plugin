@@ -37,6 +37,8 @@ export const FONT = "Helvetica, Arial, sans-serif";
 export const PALETTE = {
 	background: "#0d1321",
 	hexFill: "#121b2f",
+	/** Hexes of an exploration sector not explored yet. */
+	unexplored: "#090d17",
 	hexStroke: "#2a3a58",
 	boundary: "#8094b8",
 	text: "#e6ebf5",

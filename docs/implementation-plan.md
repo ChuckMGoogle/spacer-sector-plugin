@@ -186,7 +186,7 @@ A sector can be explored hex by hex instead of having every note created at the 
 | Rolled, revealed as explored | `revealed` | the sector and its 16 subsectors | already decided; revealed by Explore hex |
 | Empty, rolled as explored | `live` | the sector and its 16 subsectors | nothing exists until Explore hex rolls it |
 
-- **Revealed sectors** keep their hidden contents in one file in the sector folder, `<Sector>.sector.json`, in the web generator's export format: the rolled sector, or the imported file itself. The contents are saved rather than rolled again from the seed, so an update to the generator copy can't change what hasn't been revealed yet. The file is about 1 MB.
+- **Revealed sectors** keep their hidden contents in one file in the sector folder, `sector-contents.json` (a fixed name, so renaming the sector leaves it alone), in the web generator's export format: the rolled sector, or the imported file itself. The contents are saved rather than rolled again from the seed, so an update to the generator copy can't change what hasn't been revealed yet. Explore all moves the file to the trash once nothing is hidden.
 - **Explore hex**, on a subsector note of an exploration sector, offers the hexes not yet explored:
   - **Revealed:** creates the notes of the system the file holds for that hex, with `origin: generated` or `imported` and the name and notes from the file; or, if the file has no system there, records the hex as empty.
   - **Live:** rolls the occupancy d6 against the sector's `threshold`, as the generator does. A system is rolled with `generateSystem` and gets `origin: discovered`; otherwise the hex is recorded as empty. Live rolls can use your own dice (§8.2).

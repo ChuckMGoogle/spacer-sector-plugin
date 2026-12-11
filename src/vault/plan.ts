@@ -9,6 +9,7 @@ import { mapFileName, noteName, orbitPlaceholder, sanitizeName, subsectorPlaceho
 import type { Origin, SpacerType } from "../model/types";
 import { rollBodyScale } from "../model/worlds";
 import { defaultWorldType, summaryLines } from "../model/properties";
+import type { Exploration } from "../model/exploration";
 import { joinPath, noteLink, notePath, sectorFolders } from "./layout";
 
 export type FrontmatterValue = string | number | string[];
@@ -65,6 +66,8 @@ export interface SectorPlan {
 	mapPaths: string[];
 	/** Problems that didn't stop the plan, such as a name already in use. */
 	warnings: string[];
+	/** Other files to create, such as a revealed sector's hidden contents. */
+	files?: { path: string; text: string }[];
 }
 
 export interface SectorInput {
@@ -74,6 +77,8 @@ export interface SectorInput {
 	threshold: number | undefined;
 	subsectors: Subsector[];
 	origin: Extract<Origin, "generated" | "imported">;
+	/** For a sector explored hex by hex; `subsectors` then hold no systems yet. */
+	exploration?: Exploration;
 }
 
 /** Claims note names within one folder. Names compare case-insensitively, as on macOS and Windows. */
@@ -253,6 +258,7 @@ export function planSector(input: SectorInput, settings: SpacerSettings): Sector
 		sector_seed: input.seed,
 	};
 	if (input.threshold !== undefined) sectorFrontmatter.threshold = input.threshold;
+	if (input.exploration) sectorFrontmatter.exploration = input.exploration;
 	notes.push({
 		path: sectorPath,
 		basename: sector,

@@ -1,14 +1,17 @@
 import { App, FuzzySuggestModal, Modal, Notice, Setting, TFile } from "obsidian";
+import { SECTOR_STARTS, type SectorStart } from "../model/exploration";
 
 export interface SectorOptions {
 	name: string;
 	threshold: number;
+	start: SectorStart;
 }
 
 /** Asks for a sector name and, when generating, the system threshold. */
 export class SectorOptionsModal extends Modal {
 	private name = "";
 	private threshold = 6;
+	private start: SectorStart = "full";
 	private submitted = false;
 
 	constructor(
@@ -49,6 +52,18 @@ export class SectorOptionsModal extends Modal {
 				});
 		}
 
+		// Importing has no live start: the file is already rolled.
+		const starts = SECTOR_STARTS.filter((s) => this.askThreshold || s.value !== "live");
+		const startSetting = new Setting(contentEl).setName("Start").setDesc(starts[0]?.description ?? "");
+		startSetting.addDropdown((dropdown) => {
+			for (const s of starts) dropdown.addOption(s.value, s.label);
+			dropdown.setValue(this.start).onChange((value) => {
+				this.start = value as SectorStart;
+				startSetting.setDesc(starts.find((s) => s.value === value)?.description ?? "");
+			});
+		});
+		if (!this.askThreshold) contentEl.createEl("p", { cls: "setting-item-description", text: "Start applies to a new sector only." });
+
 		new Setting(contentEl).addButton((button) =>
 			button
 				.setButtonText(this.askThreshold ? "Create" : "Import")
@@ -61,7 +76,7 @@ export class SectorOptionsModal extends Modal {
 		if (this.submitted || !this.name.trim()) return;
 		this.submitted = true;
 		this.close();
-		this.onSubmit({ name: this.name.trim(), threshold: this.threshold });
+		this.onSubmit({ name: this.name.trim(), threshold: this.threshold, start: this.start });
 	}
 
 	onClose(): void {

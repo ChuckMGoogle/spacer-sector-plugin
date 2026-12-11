@@ -2,6 +2,7 @@ import { Menu, Notice, Plugin, normalizePath, type TFile } from "obsidian";
 import { DEFAULT_SETTINGS, type SpacerSettings } from "./settings";
 import { restoreSectorFile } from "./model/generator";
 import { newSectorSeed } from "./model/random";
+import { explorationOf } from "./model/exploration";
 import { applyMerge, mergeRenameSteps } from "./vault/apply-merge";
 import { countLinkUpdates } from "./vault/rename";
 import { DifferentSectorError, planMerge } from "./vault/merge";
@@ -19,6 +20,7 @@ import { sectorNoteOf, spacerType } from "./commands/sector-notes";
 import { confirmLinkUpdates } from "./ui/link-updates";
 import { editOrbit, isOrbitNote } from "./commands/edit-orbit";
 import { editSystem, isSystemNoteInSector } from "./commands/edit-system";
+import { canExploreAll, canExploreHex, exploreAll, exploreHex } from "./commands/explore";
 import { isQuiet, quietly } from "./vault/activity";
 import { PropertySync } from "./vault/property-sync";
 import { createDeleteListener } from "./vault/deletions";
@@ -83,6 +85,7 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 
 	/** After a hand edit to a note's properties, keeps the note and its maps consistent. */
 	private registerPropertySync(): void {
+		this.sync.prime();
 		const timers = new Map<string, number>();
 		this.register(() => timers.forEach((t) => window.clearTimeout(t)));
 		this.registerEvent(
@@ -111,8 +114,8 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 				group: "sector",
 				isAvailable: () => true,
 				run: () =>
-					new SectorOptionsModal(this.app, "Generate new sector", true, ({ name, threshold }) => {
-						void this.createSector(() => planGeneratedSector(name, threshold, newSectorSeed(), this.settings));
+					new SectorOptionsModal(this.app, "Generate new sector", true, ({ name, threshold, start }) => {
+						void this.createSector(() => planGeneratedSector(name, threshold, newSectorSeed(), this.settings, start));
 					}).open(),
 			},
 			{
@@ -122,6 +125,22 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 				group: "sector",
 				isAvailable: () => true,
 				run: () => this.importSector(),
+			},
+			{
+				id: "explore-hex",
+				name: "Explore hex",
+				icon: "compass",
+				group: "play",
+				isAvailable: (file) => canExploreHex(this.app, file),
+				run: (file) => file && exploreHex(this.app, this.settings, file),
+			},
+			{
+				id: "explore-all",
+				name: "Explore all",
+				icon: "scan-eye",
+				group: "play",
+				isAvailable: (file) => canExploreAll(this.app, file),
+				run: (file) => file && void exploreAll(this.app, this.settings, file),
 			},
 			{
 				id: "discover-system",
@@ -218,9 +237,9 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 					new Notice("That file isn't valid JSON.");
 					return;
 				}
-				new SectorOptionsModal(this.app, "Import sector", false, ({ name }) => {
+				new SectorOptionsModal(this.app, "Import sector", false, ({ name, start }) => {
 					if (findSectorNote(this.app, this.settings, name)) void this.mergeIntoSector(file, fileName, name);
-					else void this.createSector(() => planImportedSector(file, name, newSectorSeed(), this.settings));
+					else void this.createSector(() => planImportedSector(file, name, newSectorSeed(), this.settings, start === "live" ? "full" : start));
 				}).open();
 			},
 			(error) => new Notice(`Couldn't read the file: ${String(error)}`),
@@ -241,6 +260,9 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 			const { sector: subsectors, sectorThreshold } = restoreSectorFile(file);
 			sector = await readSector(this.app, this.settings, name);
 			if (!sector) throw new Error(`Sector ${name} wasn't found.`);
+			if (explorationOf(this.app.metadataCache.getFileCache(sector.sectorNote)?.frontmatter)) {
+				throw new Error(`${sector.name} is explored hex by hex, so an import can't fill it in. To use this file, import it as a new sector and choose Rolled, revealed as explored.`);
+			}
 			plan = planMerge({ sector: sector.name, subsectors, threshold: sectorThreshold }, sector.notes);
 		} catch (error) {
 			fail(error);

@@ -5,13 +5,27 @@ import { Notice, TFile, type App } from "obsidian";
 import type { SpacerSettings } from "../settings";
 import { problems, summaryBody, summaryLines, syncOrbit, syncSystem, type Properties, type PropertyPatch } from "../model/properties";
 import { mapsShowing } from "../render/targets";
+import { emptyHexesOf } from "../model/exploration";
 import { sectorNoteOf } from "../commands/sector-notes";
 import { refreshMaps } from "./maps";
 import { findSection, replaceSectionBody } from "./sections";
 import { updateWorldTitles } from "./world-maps";
 
 /** What the maps draw of a note, to notice when a hand edit changes it. */
-const drawnAs = (type: string, fm: Properties): string => (type === "orbit" ? String(fm.kind) : type === "system" ? `${String(fm.star_kind)}|${String(fm.star)}` : "");
+function drawnAs(type: string, fm: Properties): string {
+	switch (type) {
+		case "orbit":
+			return String(fm.kind);
+		case "system":
+			return `${String(fm.star_kind)}|${String(fm.star)}`;
+		case "subsector":
+			return emptyHexesOf(fm).join(",");
+		case "sector":
+			return String(fm.exploration);
+		default:
+			return "";
+	}
+}
 
 export class PropertySync {
 	private readonly drawn = new Map<string, string>();
@@ -21,6 +35,15 @@ export class PropertySync {
 		private readonly app: App,
 		private readonly settings: SpacerSettings,
 	) {}
+
+	/** Records what the maps show of every note now, so the first hand edit after startup is noticed. */
+	prime(): void {
+		for (const file of this.app.vault.getMarkdownFiles()) {
+			const fm = this.app.metadataCache.getFileCache(file)?.frontmatter as Properties | undefined;
+			const type = fm?.spacer_type;
+			if (typeof type === "string") this.drawn.set(file.path, drawnAs(type, fm as Properties));
+		}
+	}
 
 	async applyPatch(file: TFile, patch: PropertyPatch): Promise<void> {
 		if (Object.keys(patch).length === 0) return;

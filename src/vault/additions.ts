@@ -38,22 +38,38 @@ export function hexLabel(local: LocalHex): string {
 	return `${sectorHexNumber(local)} (${subsectorHexLabel(local)})`;
 }
 
-/** Notes for a new system and its orbits. */
-export function planSystem(
-	context: AdditionContext,
-	subsectorPath: string,
-	local: LocalHex,
-	system: StarSystem,
-	origin: Extract<Origin, "discovered" | "custom">,
-	wantedName = "",
-): Added {
+/**
+ * Picks a note name: the wanted one if it is free, or else the placeholder
+ * with the wanted name kept as an alias. Undefined when even the placeholder
+ * is taken.
+ */
+function freeName(names: ReadonlySet<string>, wanted: string | undefined, placeholder: string): { basename: string; alias?: string } | undefined {
+	const chosen = noteName(wanted, placeholder);
+	if (!taken(names, chosen.basename)) return chosen;
+	if (chosen.basename === placeholder || taken(names, placeholder)) return undefined;
+	return { basename: placeholder, alias: wanted?.trim() ?? "" };
+}
+
+export interface SystemOptions {
+	/** The system's name; empty for its placeholder. */
+	wantedName?: string;
+	/** Text for the system note's `## Notes`. */
+	notes?: string;
+	/** For systems from a file: a name already in use falls back to the placeholder instead of failing. */
+	fallBack?: boolean;
+}
+
+/** Notes for a new system and its orbits. Orbits keep their own names, when the system brings them. */
+export function planSystem(context: AdditionContext, subsectorPath: string, local: LocalHex, system: StarSystem, origin: Origin, options: SystemOptions | string = {}): Added {
+	const { wantedName = "", notes, fallBack = false } = typeof options === "string" ? { wantedName: options } : options;
 	const hex = sectorHexNumber(local);
 	const placeholder = systemPlaceholder(context.sector, hex);
-	const { basename, alias } = noteName(wantedName, placeholder);
-	if (taken(context.systemNames, basename)) return { error: `${basename} is already used in ${context.systemsFolder}.` };
+	const name = fallBack ? freeName(context.systemNames, wantedName, placeholder) : noteName(wantedName, placeholder);
+	if (!name || taken(context.systemNames, name.basename)) return { error: `${name?.basename ?? placeholder} is already used in ${context.systemsFolder}.` };
+	const { basename, alias } = name;
 	const systemPath = notePath(context.systemsFolder, basename);
 	const sectorLink = noteLink(context.sectorPath);
-	const notes = [
+	const planned = [
 		buildSystemNote({
 			path: systemPath,
 			basename,
@@ -65,18 +81,21 @@ export function planSystem(
 			local,
 			system,
 			mapPath: joinPath(context.mapsFolder, mapFileName(context.sector, "system", hex)),
-			notes: undefined,
+			notes,
 		}),
 	];
+	const orbitNames = new Set(context.orbitNames);
 	for (const orbit of system.orbits) {
-		const orbitName = orbitPlaceholder(basename, orbit.number);
-		if (taken(context.orbitNames, orbitName)) return { error: `${orbitName} is already used in ${context.orbitsFolder}.` };
-		notes.push(
+		const orbitPlaceholderName = orbitPlaceholder(basename, orbit.number);
+		const orbitName = freeName(orbitNames, orbit.customName, orbitPlaceholderName);
+		if (!orbitName) return { error: `${orbitPlaceholderName} is already used in ${context.orbitsFolder}.` };
+		orbitNames.add(orbitName.basename);
+		planned.push(
 			buildOrbitNote({
-				path: notePath(context.orbitsFolder, orbitName),
-				basename: orbitName,
-				alias: undefined,
-				placeholder: orbitName,
+				path: notePath(context.orbitsFolder, orbitName.basename),
+				basename: orbitName.basename,
+				alias: orbitName.alias,
+				placeholder: orbitPlaceholderName,
 				sectorLink,
 				systemPath,
 				origin,
@@ -86,7 +105,7 @@ export function planSystem(
 			}),
 		);
 	}
-	return { notes };
+	return { notes: planned };
 }
 
 /** A note for one new orbit of an existing system. */

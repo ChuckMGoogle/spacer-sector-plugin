@@ -10,6 +10,7 @@ Once the notes exist, the vault is the source of truth. You name things, add sys
 - [Commands](#commands)
 - [Properties reference](#properties-reference)
 - [What the plugin changes, and what it never touches](#what-the-plugin-changes-and-what-it-never-touches)
+- [Exploration sectors](#exploration-sectors)
 - [Maps](#maps)
 - [Names and renames](#names-and-renames)
 - [Importing from the web generator](#importing-from-the-web-generator)
@@ -27,8 +28,9 @@ The plugin isn't in the community directory yet. To install it by hand, copy `ma
 
 1. Click the **orbit** icon in the left ribbon and choose **Generate new sector**, or run the command from the command palette.
 2. Give the sector a name, such as `Alpha`, and choose the system threshold. A hex holds a system when its d6 roll meets the threshold, so a lower threshold gives a busier sector.
-3. The plugin creates the sector's notes under `Sectors/Alpha/` and opens the sector note, which shows the sector map.
-4. Open any note in the sector and click the ribbon icon again. The menu lists what you can do with that note, such as naming it, adding a system or drawing a map.
+3. Choose how the sector starts: fully rolled, or explored hex by hex. See [Exploration sectors](#exploration-sectors).
+4. The plugin creates the sector's notes under `Sectors/Alpha/` and opens the sector note, which shows the sector map.
+5. Open any note in the sector and click the ribbon icon again. The menu lists what you can do with that note, such as naming it, adding a system or drawing a map.
 
 To bring in a sector you made with the web generator, use **Import sector JSON** instead. See [Importing from the web generator](#importing-from-the-web-generator).
 
@@ -71,8 +73,10 @@ Every command is in the command palette and in the ribbon menu. The ribbon menu 
 
 | Command | Use it on | What it does |
 |---|---|---|
-| Generate new sector | anywhere | Rolls a new sector and creates its notes and its sector, subsector and system maps. |
-| Import sector JSON | anywhere | Creates a sector from a web generator export, or fills gaps in a sector you already have. |
+| Generate new sector | anywhere | Rolls a new sector, fully or to explore hex by hex, and creates its notes and maps. |
+| Import sector JSON | anywhere | Creates a sector from a web generator export, fully or to explore hex by hex, or fills gaps in a fully rolled sector you already have. |
+| Explore hex | a subsector note of an exploration sector | You choose an unexplored hex. The plugin reveals or rolls what is there. |
+| Explore all | the sector note of a revealed sector | Creates every note still hidden, making it a fully rolled sector. |
 | Discover system here | a subsector note | You choose an empty hex. The plugin rolls a system there with the generator's tables. The new notes get `origin: discovered`. |
 | Add system | a subsector note | Adds a system with the hex, name, star and event you choose. Its notes get `origin: custom`. |
 | Add orbit | a system note | Adds an orbit with the number, name, kind and other values you choose. The new note gets `origin: custom`, and the system's `orbit_count` goes up. |
@@ -103,7 +107,14 @@ Every property is an ordinary Obsidian property that you can see in the Properti
 | Property | Change it? | Notes |
 |---|---|---|
 | `sector_seed` | **No** | The seed behind every random map in the sector. Changing it changes every world map the next time it is drawn. |
-| `threshold` | Yes, but it has no effect | The system threshold the sector was rolled with. It appears in the summary only. |
+| `threshold` | Yes | The system threshold. In a live exploration sector, Explore hex rolls against it; otherwise it appears in the summary only. |
+| `exploration` | Only to remove it | `revealed` or `live` for a sector explored hex by hex; absent for a fully rolled sector. Use Explore all to make a revealed sector fully rolled. |
+
+### Subsector note
+
+| Property | Change it? | Notes |
+|---|---|---|
+| `empty_hexes` | Yes | Exploration sectors only: the sector hexes explored and found empty, such as `0503`. Removing a hex makes it unexplored again; the maps follow. |
 
 ### System note
 
@@ -188,6 +199,32 @@ The Summary is rebuilt from properties, so edits you make inside it are lost the
 To keep a summary as you wrote it, rename its heading (to `## Overview`, say). The plugin looks for a section headed exactly `## Summary`, and when there isn't one it leaves the note's text alone.
 
 Notes created by earlier versions of the plugin get the current summary format the first time their properties change.
+
+## Exploration sectors
+
+A sector doesn't have to be filled in at the start. **Generate new sector** asks how it starts:
+
+| Start | At the start | Unexplored hexes |
+|---|---|---|
+| **Fully rolled** | every subsector, system and orbit gets its note | none |
+| **Rolled, revealed as explored** | the sector note and the 16 subsector notes | already decided, but hidden until explored |
+| **Empty, rolled as explored** | the sector note and the 16 subsector notes | nothing exists until explored |
+
+**Import sector JSON** offers the first two for a new sector.
+
+To explore, open a subsector note and choose **Explore hex**, then pick one of the hexes not yet explored:
+
+- **In a revealed sector,** the plugin shows what the sector holds there. A system gets its notes, with any names and notes from the generator. An empty hex is recorded as empty, and notes the generator attached to it go into the subsector note's `## Location notes`.
+- **In a live sector,** the plugin rolls a d6 against the sector's `threshold`, as the generator does. A system is rolled on the generator's tables and gets `origin: discovered`. Otherwise the notice shows the roll, and the hex is recorded as empty.
+
+Empty hexes go into the subsector note's `empty_hexes` property, so a hex is never explored twice. The sector and subsector maps shade the hexes not yet explored, and the sector map counts the hexes explored so far.
+
+Things to know:
+
+- **Discover system here** and **Add system** still work in any hex without a system: the story can always put a system somewhere. In a revealed sector, whatever was hidden in that hex is then ignored.
+- **A revealed sector's hidden contents** are in `sector-contents.json` in the sector folder, in the web generator's export format. Obsidian doesn't list JSON files unless **Settings → Files and links → Detect all file extensions** is on. Don't edit or delete it: Explore hex reads it. Opening it is the same as peeking at the dice.
+- **Explore all,** on the sector note of a revealed sector, creates every remaining note in one go, after asking. The sector then counts as fully rolled: `exploration` and `empty_hexes` are removed, and the hidden contents file goes to the trash.
+- **Importing into an existing exploration sector** is refused. To use a generator file that way, import it as a new sector and choose **Rolled, revealed as explored**.
 
 ## Maps
 

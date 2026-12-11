@@ -145,6 +145,8 @@ function sectorSummary(fm: Properties): string[] {
 	const lines = ["**Subsectors:** A–P, in a 4×4 grid with A–D on the top row"];
 	const threshold = Number(fm.threshold);
 	if (fm.threshold !== undefined && Number.isFinite(threshold)) lines.push(`**Systems:** a hex holds a system on a d6 roll of ${threshold}${threshold < 6 ? "+" : ""}`);
+	if (fm.exploration === "revealed") lines.push("**Exploration:** the sector is rolled and kept hidden; Explore hex on a subsector note reveals one hex at a time");
+	else if (fm.exploration === "live") lines.push("**Exploration:** nothing exists until it is explored; Explore hex on a subsector note rolls one hex at a time");
 	return lines;
 }
 
