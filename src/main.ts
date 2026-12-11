@@ -28,7 +28,7 @@ import { isRenaming } from "./vault/rename";
 import { ImportFileModal, SectorOptionsModal, choose } from "./ui/modals";
 import { countMapLinkUpdates, moveMaps, planMapMoves } from "./vault/move-maps";
 import { SpacerSettingTab } from "./ui/settings-tab";
-import { registerBreadcrumbClicks } from "./ui/breadcrumbs";
+import { registerBreadcrumbClicks, registerBreadcrumbTidying } from "./ui/breadcrumbs";
 import { registerMapClicks } from "./ui/map-clicks";
 
 interface Action {
@@ -79,6 +79,7 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 		});
 
 		registerBreadcrumbClicks(this);
+		registerBreadcrumbTidying(this);
 		registerMapClicks(this, this.settings, {
 			exploreHex: (note, at) => exploreHex(this.app, this.settings, note, at),
 			discoverSystem: (note, at) => discoverSystem(this.app, this.settings, note, at),

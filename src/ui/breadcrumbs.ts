@@ -2,12 +2,16 @@
 // that have one: a sector, subsector or system. Other folders keep Obsidian's
 // behaviour, revealing the folder in the file explorer.
 //
+// On a folder note itself, the last breadcrumb is the note's own folder, the
+// same name as the title beside it: that crumb is hidden.
+//
 // Obsidian has no API for breadcrumbs: they are spans in the view header, one
 // per folder of the note's path. If that markup changes, clicks fall through
 // to Obsidian's default.
-import { Keymap, TFile, type App, type Plugin, type TFolder } from "obsidian";
+import { Keymap, MarkdownView, TFile, type App, type Plugin, type TFolder } from "obsidian";
 
 const FOLDER_NOTE_TYPES = ["sector", "subsector", "system"];
+const HIDDEN = "spacer-hidden-crumb";
 
 /** The folder's note: a note of the folder's name inside it, made by this plugin. */
 function folderNote(app: App, folder: TFolder): TFile | undefined {
@@ -52,4 +56,33 @@ export function registerBreadcrumbClicks(plugin: Plugin): void {
 		},
 		{ capture: true },
 	);
+}
+
+/** Hides the last crumb of every open folder note, where it repeats the title. */
+function hideOwnFolders(app: App): void {
+	app.workspace.iterateAllLeaves((leaf) => {
+		const view = leaf.view;
+		if (!(view instanceof MarkdownView)) return;
+		const crumbs = Array.from(view.containerEl.querySelectorAll<HTMLElement>(".view-header-title-parent .view-header-breadcrumb"));
+		const last = crumbs[crumbs.length - 1];
+		const file = view.file;
+		const own = file?.parent && file.parent.name === file.basename && folderNote(app, file.parent) === file;
+		for (const crumb of crumbs) {
+			const hide = own === true && crumb === last && crumb.textContent === file?.basename;
+			crumb.toggleClass(HIDDEN, hide);
+			const separator = crumb.nextElementSibling;
+			if (separator instanceof HTMLElement && separator.matches(".view-header-breadcrumb-separator")) separator.toggleClass(HIDDEN, hide);
+		}
+	});
+}
+
+export function registerBreadcrumbTidying(plugin: Plugin): void {
+	const { app } = plugin;
+	// Obsidian redraws the breadcrumbs when a note opens or is renamed: tidy after it has.
+	const later = () => window.setTimeout(() => hideOwnFolders(app), 0);
+	plugin.registerEvent(app.workspace.on("file-open", later));
+	plugin.registerEvent(app.workspace.on("layout-change", later));
+	plugin.registerEvent(app.vault.on("rename", later));
+	plugin.registerEvent(app.metadataCache.on("resolved", later));
+	app.workspace.onLayoutReady(later);
 }

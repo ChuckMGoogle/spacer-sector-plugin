@@ -4,3 +4,9 @@
 .spacer-map-clickable {
 	cursor: pointer;
 }
+
+/* On a sector, subsector or system note, the last breadcrumb repeats the title. */
+.view-header-breadcrumb.spacer-hidden-crumb,
+.view-header-breadcrumb-separator.spacer-hidden-crumb {
+	display: none;
+}
