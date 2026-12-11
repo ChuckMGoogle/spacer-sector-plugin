@@ -103,7 +103,7 @@ Common to every note: `spacer_type`, `spacer_id`, `sector` (link; not on the sec
 
 | Note | Extra properties |
 |---|---|
-| sector | `sector_seed`, `threshold`, `exploration` (`true` for a sector that started empty; §8.1) |
+| sector | `sector_seed`, `threshold`, `exploration` (`revealed` or `live` for a sector explored hex by hex; §8.1) |
 | subsector | `empty_hexes` (exploration sectors: list of sector hexes explored and found empty) |
 | system | `subsector` (link), `hex`, `subsector_hex` (`B 0503`), `star`, `star_kind`, `event`, `orbit_count` |
 | orbit | `system` (link), `hex`, `orbit`, `kind` (`rocky \| gas \| habitable \| belt \| derelict`), `map` (link, once drawn) |
@@ -143,8 +143,9 @@ Generated links and embeds use full vault paths, so items with the same name nev
 
 | Command | Phase |
 |---|---|
-| Generate new sector (asks for name, threshold, and fully rolled or empty) | 1 |
-| Explore hex (exploration sectors: rolls whether an unexplored hex holds a system) | 1 |
+| Generate new sector (asks for name, threshold, and how the sector starts: §8.1) | 1 |
+| Explore hex (exploration sectors: reveals or rolls an unexplored hex) | 1 |
+| Explore all (revealed sectors: creates every remaining note) | 1 |
 | Import sector JSON | 1 |
 | Rename (current note; cascades to placeholders and map labels) | 1 |
 | Edit system (star, star kind, event) | 1 |
@@ -164,7 +165,7 @@ Generated links and embeds use full vault paths, so items with the same name nev
 - **Into an existing sector:** fill gaps only. A name from the JSON is applied only where the vault still has a placeholder, and notes only where `## Notes` is empty.
   - Anything else that differs is listed in a report note (`Import report YYYY-MM-DD.md`) and left unchanged.
   - If the dice show it is a different sector, the import is refused.
-- **Into an exploration sector:** refused. The JSON is a fully rolled sector, so it would fill hexes that haven't been explored.
+- **Into an exploration sector:** refused. A JSON file can instead start a new revealed sector (§8.1).
 
 ## 8. Emergent play
 
@@ -175,19 +176,29 @@ Generated links and embeds use full vault paths, so items with the same name nev
 
 ### 8.1 Exploration sectors
 
-A sector can start empty and be filled in by play, instead of being fully rolled at the start. Both kinds of sector work the same way once a system exists.
+A sector can be explored hex by hex instead of having every note created at the start. Notes are then created only for what play reaches, which keeps a sector to tens of notes instead of well over a thousand. Every kind of sector works the same way once a system exists.
 
-- **Generate new sector** asks whether to roll the whole sector or start empty. An empty sector gets its sector note, 16 subsector notes and maps, no systems, and `exploration: true` on the sector note.
-- **Explore hex**, on a subsector note of an exploration sector, offers the hexes not yet explored. It rolls the occupancy d6 against the sector's `threshold`, as the generator does:
-  - **A system:** the plugin rolls it with `generateSystem` and creates its notes with `origin: discovered`, as Discover system here does.
-  - **Nothing:** the hex is added to the subsector's `empty_hexes`, so it is never rolled again. Removing a hex from that list by hand makes it unexplored again.
-- A hex counts as explored when it holds a system or is listed in `empty_hexes`. **Discover system here** and **Add system** still work in any hex not holding a system: the story can always put a system somewhere.
-- Rolls are live: nothing about an unexplored hex exists until it is explored. (A sector rolled in secret from its seed and revealed as it is explored is in the waiting room, §15.)
-- Fully rolled sectors have no unexplored hexes, so Explore hex isn't offered there.
+**Generate new sector** and **Import sector JSON** (into a new sector) ask how the sector starts:
+
+| Start | `exploration` | Notes created at the start | Unexplored hexes |
+|---|---|---|---|
+| Fully rolled | (absent) | every subsector, system and orbit | none |
+| Rolled, revealed as explored | `revealed` | the sector and its 16 subsectors | already decided; revealed by Explore hex |
+| Empty, rolled as explored | `live` | the sector and its 16 subsectors | nothing exists until Explore hex rolls it |
+
+- **Revealed sectors** keep their hidden contents in one file in the sector folder, `<Sector>.sector.json`, in the web generator's export format: the rolled sector, or the imported file itself. The contents are saved rather than rolled again from the seed, so an update to the generator copy can't change what hasn't been revealed yet. The file is about 1 MB.
+- **Explore hex**, on a subsector note of an exploration sector, offers the hexes not yet explored:
+  - **Revealed:** creates the notes of the system the file holds for that hex, with `origin: generated` or `imported` and the name and notes from the file; or, if the file has no system there, records the hex as empty.
+  - **Live:** rolls the occupancy d6 against the sector's `threshold`, as the generator does. A system is rolled with `generateSystem` and gets `origin: discovered`; otherwise the hex is recorded as empty. Live rolls can use your own dice (§8.2).
+  - An empty hex is added to the subsector's `empty_hexes`, so it isn't explored again. Removing it from that list by hand makes it unexplored again. Notes from the file attached to an empty hex go into the subsector's `## Location notes`.
+- A hex counts as explored when it holds a system or is listed in `empty_hexes`. **Discover system here** and **Add system** still work in any hex not holding a system: the story can always put a system somewhere. In a revealed sector, whatever the file held for that hex is then ignored.
+- **Explore all**, on the sector note of a revealed sector, creates every remaining note at once, turning it into a fully rolled sector.
+- Fully rolled sectors have no unexplored hexes, so Explore hex isn't offered there. Importing into an existing exploration sector is refused.
+- **Space.** A fully rolled sector of about 200 systems has about 1,700 notes: under 1 MB of text, but each note takes a disk block, so 7–9 MB on disk. Sector, subsector and system maps add about 1.5 MB. World maps (30–100 KB each) were the largest cost and are already drawn only on request. Exploration sectors mainly save note count: a vault that stays quick to index, search and sync.
 
 ### 8.2 Your own dice
 
-Explore hex and Discover system here can take dice the player rolled, instead of rolling for them.
+In a live sector, Explore hex, and Discover system here in any sector, can take dice the player rolled, instead of rolling for them.
 
 - A dice dialog asks for each roll in turn, labelled with what it is for: occupancy, star, orbits (2d6), the kind of each orbit, a habitable world's planet type, civilization and feature, and the event. Each roll has a **Roll for me** button, and **Roll the rest** finishes with the plugin's dice.
 - The next label depends on the rolls so far (the orbit dice set the number of orbits; a habitable orbit adds three rolls). The dialog follows the generator's order of rolls, and a test checks that order against the vendored generator, so a generator update can't silently shift the labels.
@@ -306,7 +317,7 @@ Users can copy and edit them. This requires an Obsidian version with the Bases c
    - Discover system, Add system and Add orbit
    - Sector, subsector and system maps
    - World maps on request (habitable and rocky)
-   - Exploration sectors and Explore hex (§8.1), and your own dice (§8.2)
+   - Exploration sectors, revealed and live, with Explore hex (§8.1), and your own dice (§8.2)
 2. **More bodies:** gas giant and belt maps, and tuning of terrain palettes and size ranges.
 3. **Extras:**
    - moons
@@ -323,8 +334,6 @@ Users can copy and edit them. This requires an Obsidian version with the Bases c
 ## 15. Waiting room
 
 Possible features, not scheduled. Each waits until there is a need for it.
-
-- **Seeded exploration.** An exploration sector whose hexes are rolled in secret from `sector_seed` and revealed as they are explored, so the same seed always holds the same systems. Live rolls (§8.1) come first.
 
 - **Renumber orbits.** Deleting an orbit leaves a gap in the numbering, which is intended: an orbit number is a position around the star. A deliberate **Renumber orbits** command on a system note could close the gaps. It would:
   - rename the orbit notes still on placeholders and their map files;
