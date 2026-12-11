@@ -48,16 +48,16 @@ describe("importing into an existing sector", () => {
 
 		const plan = merge(file, existing);
 		const renames = Object.fromEntries(plan.renames.map((r) => [r.spacerId, r]));
-		expect(renames[hex]).toMatchObject({ fromBasename: `Alpha ${hex}`, toBasename: "Kestrel", toPath: "Sectors/Alpha/Systems/Kestrel.md" });
+		expect(renames[hex]).toMatchObject({ fromBasename: `Alpha ${hex}`, toBasename: "Kestrel", toPath: "Sectors/Alpha/Jewell/Kestrel/Kestrel.md" });
 		expect(renames[`${hex}-1`]).toMatchObject({ toBasename: "Haven Prime", alias: "Haven: Prime" });
 		expect(renames[`${hex}-2`]?.toBasename).toBe("Kestrel Orbit 2");
 		expect(renames.C?.toBasename).toBe("Spinward Reach");
 		expect(plan.notesFills).toEqual([
-			{ path: "Sectors/Alpha/Systems/Kestrel.md", text: "Pirates." },
-			{ path: "Sectors/Alpha/Orbits/Haven Prime.md", text: "Colony." },
+			{ path: "Sectors/Alpha/Jewell/Kestrel/Kestrel.md", text: "Pirates." },
+			{ path: "Sectors/Alpha/Jewell/Kestrel/Haven Prime.md", text: "Colony." },
 		]);
 		expect(plan.locationAdds).toEqual([
-			{ path: "Sectors/Alpha/Subsectors/Jewell.md", lines: [`- **${empty.coordinate}** (A ${empty.coordinate}): Comet.`], sectionExists: false },
+			{ path: "Sectors/Alpha/Jewell/Jewell.md", lines: [`- **${empty.coordinate}** (A ${empty.coordinate}): Comet.`], sectionExists: false },
 		]);
 		expect(plan.differences).toEqual([]);
 	});
@@ -67,7 +67,7 @@ describe("importing into an existing sector", () => {
 		const hex = hexOf(existing);
 		const system = existing.find((n) => n.spacerId === hex)!;
 		system.basename = "Vega";
-		system.path = "Sectors/Alpha/Systems/Vega.md";
+		system.path = "Sectors/Alpha/Jewell/Vega/Vega.md";
 		system.notes = "My own notes.";
 		const orbit = existing.find((n) => n.spacerId === `${hex}-1`)!;
 		orbit.frontmatter.kind = orbit.frontmatter.kind === "gas" ? "rocky" : "gas";
@@ -100,7 +100,7 @@ describe("importing into an existing sector", () => {
 		const existing = vault();
 		const hex = hexOf(existing);
 		existing.push({
-			path: `Sectors/Alpha/Orbits/Alpha ${hex} Orbit 13.md`,
+			path: `Sectors/Alpha/Jewell/Alpha ${hex}/Alpha ${hex} Orbit 13.md`,
 			basename: `Alpha ${hex} Orbit 13`,
 			spacerType: "orbit",
 			spacerId: `${hex}-13`,
@@ -117,7 +117,7 @@ describe("importing into an existing sector", () => {
 	it("ignores systems discovered in play", () => {
 		const existing = vault();
 		existing.push({
-			path: "Sectors/Alpha/Systems/Alpha 3240.md",
+			path: "Sectors/Alpha/Alpha Subsector P/Alpha 3240/Alpha 3240.md",
 			basename: "Alpha 3240",
 			spacerType: "system",
 			spacerId: "3240",

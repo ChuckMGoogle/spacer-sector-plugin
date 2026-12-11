@@ -1,8 +1,12 @@
-// What to rename for the Rename and Rename sector commands, and for orbits
-// following a system the user renamed. Pure: works on paths.
+// What to rename for the Rename and Rename sector commands, and to keep folder
+// notes and their folders in step after the user renames one of them. Pure:
+// works on paths.
+//
+// Renames are listed parents first. Each gives the path now and the path once
+// everything is done, so a folder can be renamed and then a note inside it.
 import { parseSpacerId } from "../model/ids";
 import { orbitPlaceholder, sanitizeName, subsectorPlaceholder, systemPlaceholder } from "../model/naming";
-import { joinPath } from "./layout";
+import { FolderNames, RESERVED_IN_SECTOR, folderOf, inOwnFolder, isFolderNote, joinPath, nameOf, renameNote, type PathRename } from "./layout";
 
 export interface NoteInfo {
 	path: string;
@@ -13,45 +17,28 @@ export interface NoteInfo {
 	systemPath?: string;
 }
 
-export interface FileRename {
-	from: string;
-	to: string;
-	/** The name as typed, when sanitizing changed it; added to aliases. */
-	alias?: string;
-}
+export type FileRename = PathRename;
 
 export type RenamePlan = { renames: FileRename[]; warnings: string[] } | { error: string };
 
-const folderOf = (path: string): string => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
-const extensionOf = (path: string): string => path.slice(path.lastIndexOf("."));
+const stem = (path: string): string => nameOf(path).replace(/\.md$/, "");
 
-/** Names in use per folder, ignoring case, updated as renames are planned. */
-class Names {
-	private readonly byFolder = new Map<string, Set<string>>();
-
-	constructor(paths: readonly string[]) {
-		for (const path of paths) this.folder(folderOf(path)).add(this.key(path));
+/** Names in use: every note in its folder, and every folder note's folder in the folder above. */
+function namesOf(notes: readonly NoteInfo[], root?: string): FolderNames {
+	const names = new FolderNames();
+	for (const note of notes) {
+		names.add(folderOf(note.path), note.basename);
+		if (inOwnFolder(note.path, note.spacerType)) names.add(folderOf(folderOf(note.path)), nameOf(folderOf(note.path)));
 	}
-
-	private key(path: string): string {
-		return path.slice(path.lastIndexOf("/") + 1).toLowerCase();
-	}
-
-	private folder(folder: string): Set<string> {
-		let set = this.byFolder.get(folder);
-		if (!set) this.byFolder.set(folder, (set = new Set()));
-		return set;
-	}
-
-	isFree(from: string, to: string): boolean {
-		return this.key(from) === this.key(to) || !this.folder(folderOf(to)).has(this.key(to));
-	}
-
-	move(from: string, to: string): void {
-		this.folder(folderOf(from)).delete(this.key(from));
-		this.folder(folderOf(to)).add(this.key(to));
-	}
+	if (root !== undefined) for (const reserved of RESERVED_IN_SECTOR) names.add(root, reserved);
+	return names;
 }
+
+/** The sector folder: where subsector folders sit. */
+const sectorRoot = (notes: readonly NoteInfo[]): string | undefined => {
+	const sector = notes.find((n) => n.spacerType === "sector");
+	return sector ? folderOf(sector.path) : undefined;
+};
 
 /** The placeholder an item would have now. */
 export function placeholderOf(note: NoteInfo, notes: readonly NoteInfo[], sector: string): string | undefined {
@@ -70,12 +57,18 @@ export function placeholderOf(note: NoteInfo, notes: readonly NoteInfo[], sector
 	}
 }
 
+/** Is `name` free where `path` would take it, apart from `path` itself? Renames keep an item in its parent folder. */
+function isFree(names: FolderNames, path: string, name: string): boolean {
+	return stem(path).toLowerCase() === name.toLowerCase() || !names.has(folderOf(path), name);
+}
+
 /**
  * Orbits still on a placeholder under one of the system's old names, moved to
  * its new one. Old names include the system's original placeholder, which
- * catches orbits left behind by an earlier rename.
+ * catches orbits left behind by an earlier rename. `folderTo` is where the
+ * system's folder ends up, when it moves; otherwise orbits stay where they are.
  */
-function orbitsFollowing(systemHex: string, oldSystemNames: readonly string[], newSystemName: string, notes: readonly NoteInfo[]): FileRename[] {
+function orbitsFollowing(systemHex: string, oldSystemNames: readonly string[], newSystemName: string, notes: readonly NoteInfo[], folderTo: string | undefined, names: FolderNames, warnings: string[]): FileRename[] {
 	const olds = oldSystemNames.filter((n) => n !== newSystemName);
 	if (olds.length === 0) return [];
 	const renames: FileRename[] = [];
@@ -84,29 +77,22 @@ function orbitsFollowing(systemHex: string, oldSystemNames: readonly string[], n
 		const id = parseSpacerId(note.spacerId);
 		if (id.type !== "orbit" || id.hex !== systemHex) continue;
 		if (!olds.some((old) => note.basename === orbitPlaceholder(old, id.orbit))) continue;
-		renames.push({ from: note.path, to: joinPath(folderOf(note.path), `${orbitPlaceholder(newSystemName, id.orbit)}.md`) });
+		const next = orbitPlaceholder(newSystemName, id.orbit);
+		if (!isFree(names, note.path, next)) {
+			warnings.push(`${note.basename} keeps its name: ${next} is already used.`);
+			continue;
+		}
+		names.remove(folderOf(note.path), note.basename);
+		names.add(folderOf(note.path), next);
+		renames.push({ from: note.path, to: joinPath(folderTo ?? folderOf(note.path), `${next}.md`) });
 	}
 	return renames;
 }
 
-function checked(renames: FileRename[], allPaths: readonly string[], warnings: string[]): RenamePlan {
-	const names = new Names(allPaths);
-	const kept: FileRename[] = [];
-	for (const [index, rename] of renames.entries()) {
-		if (!names.isFree(rename.from, rename.to)) {
-			if (index === 0) return { error: `${rename.to.slice(rename.to.lastIndexOf("/") + 1, -3)} is already used in ${folderOf(rename.to)}.` };
-			warnings.push(`${rename.from.slice(rename.from.lastIndexOf("/") + 1, -3)} keeps its name: ${rename.to} is already used.`);
-			continue;
-		}
-		names.move(rename.from, rename.to);
-		kept.push(rename);
-	}
-	return { renames: kept, warnings };
-}
-
 /**
- * Renames one subsector, system or orbit. An empty name goes back to the
- * placeholder. A system's unnamed orbits follow its name.
+ * Renames one subsector, system or orbit: for a subsector or system, its
+ * folder and its note. An empty name goes back to the placeholder. A
+ * system's unnamed orbits follow its name.
  */
 export function planItemRename(note: NoteInfo, wanted: string, notes: readonly NoteInfo[], sector: string): RenamePlan {
 	const placeholder = placeholderOf(note, notes, sector);
@@ -115,25 +101,61 @@ export function planItemRename(note: NoteInfo, wanted: string, notes: readonly N
 	const clean = sanitizeName(typed);
 	if (typed && !clean) return { error: `"${typed}" has no characters usable in a note name.` };
 	const basename = clean || placeholder;
+	const names = namesOf(notes, sectorRoot(notes));
+	const warnings: string[] = [];
+
 	const renames: FileRename[] = [];
 	if (basename !== note.basename) {
-		renames.push({
-			from: note.path,
-			to: joinPath(folderOf(note.path), `${basename}.md`),
-			...(clean && clean !== typed ? { alias: typed } : {}),
-		});
+		// A folder note's name is its folder's name, checked in the folder above.
+		const where = inOwnFolder(note.path, note.spacerType) ? folderOf(note.path) : note.path;
+		if (!isFree(names, where, basename)) return { error: `${basename} is already used in ${folderOf(where)}.` };
+		renames.push(...renameNote(note.path, note.spacerType, basename, undefined, clean && clean !== typed ? typed : undefined));
 	}
 	if (note.spacerType === "system") {
-		renames.push(...orbitsFollowing(note.spacerId, [note.basename, systemPlaceholder(sector, note.spacerId)], basename, notes));
+		const folderTo = inOwnFolder(note.path, note.spacerType) ? joinPath(folderOf(folderOf(note.path)), basename) : undefined;
+		renames.push(...orbitsFollowing(note.spacerId, [note.basename, systemPlaceholder(sector, note.spacerId)], basename, notes, folderTo, names, warnings));
 	}
-	if (renames.length === 0) return { renames: [], warnings: [] };
-	return checked(renames, notes.map((n) => n.path), []);
+	return { renames, warnings };
 }
 
-/** After the user renamed a system note: its unnamed orbits follow. */
-export function planOrbitsFollow(system: NoteInfo, oldBasename: string, notes: readonly NoteInfo[], sector: string): RenamePlan {
-	const olds = [oldBasename, systemPlaceholder(sector, system.spacerId)];
-	return checked(orbitsFollowing(system.spacerId, olds, system.basename, notes), notes.map((n) => n.path), []);
+/**
+ * After the user renamed a subsector or system note in Obsidian: its folder
+ * takes the note's new name, and a system's unnamed orbits follow.
+ */
+export function planFolderFollows(note: NoteInfo, oldBasename: string, notes: readonly NoteInfo[], sector: string): RenamePlan {
+	const names = namesOf(notes, sectorRoot(notes));
+	const warnings: string[] = [];
+	const renames: FileRename[] = [];
+	const folder = folderOf(note.path);
+	let folderTo: string | undefined;
+	if (isFolderNote(note.spacerType) && nameOf(folder).toLowerCase() === oldBasename.toLowerCase() && nameOf(folder) !== note.basename) {
+		if (!isFree(names, folder, note.basename)) return { error: `The folder ${folder} can't take the name ${note.basename}: it is already used.` };
+		folderTo = joinPath(folderOf(folder), note.basename);
+		renames.push({ from: folder, to: folderTo });
+	}
+	if (note.spacerType === "system") {
+		renames.push(...orbitsFollowing(note.spacerId, [oldBasename, systemPlaceholder(sector, note.spacerId)], note.basename, notes, folderTo, names, warnings));
+	}
+	return { renames, warnings };
+}
+
+/**
+ * After the user renamed a subsector's or system's folder in Obsidian: the
+ * note inside takes the folder's name, and a system's unnamed orbits follow.
+ * `notes` have their paths after the folder's rename.
+ */
+export function planNoteFollows(folder: string, oldFolderName: string, notes: readonly NoteInfo[], sector: string): RenamePlan {
+	const note = notes.find((n) => isFolderNote(n.spacerType) && folderOf(n.path) === folder && n.basename === oldFolderName);
+	if (!note) return { renames: [], warnings: [] };
+	const newName = nameOf(folder);
+	const names = namesOf(notes, sectorRoot(notes));
+	if (!isFree(names, note.path, newName)) return { error: `${note.basename} can't take the name ${newName}: it is already used in ${folder}.` };
+	const warnings: string[] = [];
+	const renames: FileRename[] = [{ from: note.path, to: joinPath(folder, `${newName}.md`) }];
+	if (note.spacerType === "system") {
+		renames.push(...orbitsFollowing(note.spacerId, [oldFolderName, systemPlaceholder(sector, note.spacerId)], newName, notes, folder, names, warnings));
+	}
+	return { renames, warnings };
 }
 
 export interface SectorRenameInput {
@@ -156,8 +178,8 @@ export type SectorRenamePlan =
 
 /**
  * Renames a sector: its folder, its note, every placeholder that contains its
- * name, its map files and its .base file. File renames use paths after the
- * folder has moved.
+ * name (subsector and system folders included), its map files and its .base
+ * file. The sector folder's own rename comes first, in `folder`.
  */
 export function planSectorRename(input: SectorRenameInput): SectorRenamePlan {
 	const { oldName, root, notes } = input;
@@ -166,55 +188,70 @@ export function planSectorRename(input: SectorRenameInput): SectorRenamePlan {
 	if (newName === oldName) return { error: `The sector is already called ${oldName}.` };
 	if (newName.toLowerCase() === oldName.toLowerCase()) return { error: "Changing only the case of a sector's name isn't supported." };
 
-	const parent = folderOf(root);
-	const newRoot = joinPath(parent, newName);
-	const moved = (path: string): string => (path === root || path.startsWith(`${root}/`) ? newRoot + path.slice(root.length) : path);
-	const rename = (path: string, basename: string): FileRename => ({ from: moved(path), to: joinPath(folderOf(moved(path)), basename + extensionOf(path)) });
-
+	const newRoot = joinPath(folderOf(root), newName);
+	// Where each folder ends up: the sector folder, then any renamed folder inside it.
+	const folderMoves: [string, string][] = [[root, newRoot]];
+	const finalOf = (path: string): string => {
+		let best: [string, string] | undefined;
+		for (const move of folderMoves) if ((path === move[0] || path.startsWith(`${move[0]}/`)) && (!best || move[0].length > best[0].length)) best = move;
+		return best ? best[1] + path.slice(best[0].length) : path;
+	};
+	const names = namesOf(notes, root);
+	const warnings: string[] = [];
 	const renames: FileRename[] = [];
-	const sectorNote = notes.find((n) => n.spacerType === "sector");
-	if (sectorNote) renames.push(rename(sectorNote.path, newName));
 
+	/** Renames a note (and a folder note's folder) to `basename`, if the name is free. */
+	const renameTo = (note: NoteInfo, basename: string): boolean => {
+		const own = inOwnFolder(note.path, note.spacerType);
+		const where = own ? folderOf(note.path) : note.path;
+		if (!isFree(names, where, basename)) {
+			warnings.push(`${note.basename} keeps its name: ${basename} is already used.`);
+			return false;
+		}
+		const parentTo = finalOf(folderOf(where));
+		for (const r of renameNote(note.path, note.spacerType, basename, own ? parentTo : finalOf(folderOf(note.path)))) {
+			if (own && r.from === folderOf(note.path)) folderMoves.push([r.from, r.to]);
+			renames.push(r);
+		}
+		return true;
+	};
+
+	const sectorNote = notes.find((n) => n.spacerType === "sector");
+	if (sectorNote) renames.push({ from: sectorNote.path, to: joinPath(newRoot, `${newName}.md`) });
+
+	// Parents first: subsectors, then systems, then orbits.
+	for (const note of notes) {
+		if (note.spacerType === "subsector" && note.basename === subsectorPlaceholder(oldName, note.spacerId)) renameTo(note, subsectorPlaceholder(newName, note.spacerId));
+	}
 	const systemNames = new Map<string, { old: string; next: string }>();
 	for (const note of notes) {
-		if (note.spacerType === "subsector") {
-			const id = note.spacerId;
-			if (note.basename === subsectorPlaceholder(oldName, id)) renames.push(rename(note.path, subsectorPlaceholder(newName, id)));
-		} else if (note.spacerType === "system") {
-			const unnamed = note.basename === systemPlaceholder(oldName, note.spacerId);
-			const next = unnamed ? systemPlaceholder(newName, note.spacerId) : note.basename;
-			systemNames.set(note.spacerId, { old: note.basename, next });
-			if (unnamed) renames.push(rename(note.path, next));
-		}
+		if (note.spacerType !== "system") continue;
+		const unnamed = note.basename === systemPlaceholder(oldName, note.spacerId);
+		const renamed = unnamed && renameTo(note, systemPlaceholder(newName, note.spacerId));
+		systemNames.set(note.spacerId, { old: note.basename, next: renamed ? systemPlaceholder(newName, note.spacerId) : note.basename });
 	}
 	for (const note of notes) {
 		if (note.spacerType !== "orbit") continue;
 		const id = parseSpacerId(note.spacerId);
 		if (id.type !== "orbit") continue;
 		const system = systemNames.get(id.hex);
-		if (system && system.old !== system.next && note.basename === orbitPlaceholder(system.old, id.orbit)) {
-			renames.push(rename(note.path, orbitPlaceholder(system.next, id.orbit)));
-		}
+		if (system && system.old !== system.next && note.basename === orbitPlaceholder(system.old, id.orbit)) renameTo(note, orbitPlaceholder(system.next, id.orbit));
 	}
 	for (const map of input.mapPaths) {
-		const name = map.slice(map.lastIndexOf("/") + 1);
-		if (name.startsWith(`${oldName} `) && name.endsWith(".svg")) renames.push(rename(map, newName + name.slice(oldName.length, -4)));
+		const name = nameOf(map);
+		if (name.startsWith(`${oldName} `) && name.endsWith(".svg")) renames.push({ from: map, to: joinPath(finalOf(folderOf(map)), newName + name.slice(oldName.length)) });
 	}
-	if (input.basePath) renames.push(rename(input.basePath, newName));
-
-	const allPaths = [...notes.map((n) => moved(n.path)), ...input.mapPaths.map(moved), ...(input.basePath ? [moved(input.basePath)] : [])];
-	const result = checked(renames, allPaths, []);
-	if ("error" in result) return result;
+	if (input.basePath) renames.push({ from: input.basePath, to: joinPath(finalOf(folderOf(input.basePath)), `${newName}.base`) });
 
 	const mapsAfter = input.sharedMapsFolder ? input.sharedMapsFolder : joinPath(newRoot, "Maps");
 	return {
 		folder: { from: root, to: newRoot },
-		renames: result.renames,
+		renames,
 		prefixRewrites: [
 			[`${root}/`, `${newRoot}/`],
 			[`${mapsAfter}/${oldName} `, `${mapsAfter}/${newName} `],
 		],
-		warnings: result.warnings,
+		warnings,
 		newRoot,
 	};
 }

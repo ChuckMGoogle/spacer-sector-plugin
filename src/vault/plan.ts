@@ -10,7 +10,7 @@ import type { Origin, SpacerType } from "../model/types";
 import { rollBodyScale } from "../model/worlds";
 import { defaultWorldType, summaryLines } from "../model/properties";
 import type { Exploration } from "../model/exploration";
-import { joinPath, noteLink, notePath, sectorFolders } from "./layout";
+import { RESERVED_IN_SECTOR, folderNotePath, folderOf, joinPath, noteLink, notePath, sectorFolders } from "./layout";
 
 export type FrontmatterValue = string | number | string[];
 
@@ -105,8 +105,9 @@ interface Claim {
  * still free, or else falls back to its placeholder with the name kept as an
  * alias.
  */
-function assignNames(claims: Claim[], what: string, warnings: string[]): { basename: string; alias?: string }[] {
+function assignNames(claims: Claim[], what: string, warnings: string[], reserved: readonly string[] = []): { basename: string; alias?: string }[] {
 	const registry = new NameRegistry();
+	for (const name of reserved) registry.reserve(name);
 	const chosen = claims.map((c) => noteName(c.wanted, c.placeholder));
 	chosen.forEach((n, i) => {
 		if (n.basename === claims[i]?.placeholder) registry.reserve(n.basename);
@@ -272,15 +273,17 @@ export function planSector(input: SectorInput, settings: SpacerSettings): Sector
 	});
 
 	// Subsector notes
+	// Subsector folders sit in the sector folder, beside its Maps folder.
 	const subsectorNames = assignNames(
 		input.subsectors.map((s) => ({ wanted: s.name, placeholder: subsectorPlaceholder(sector, s.id) })),
 		"subsector",
 		warnings,
+		RESERVED_IN_SECTOR,
 	);
 	const subsectorPaths = new Map<string, string>();
 	input.subsectors.forEach((subsector, index) => {
 		const { basename, alias } = subsectorNames[index] as { basename: string; alias?: string };
-		const path = notePath(folders.subsectors, basename);
+		const path = folderNotePath(folders.root, basename);
 		subsectorPaths.set(subsector.id, path);
 		const locationNotes = subsector.locations
 			.filter((l) => !l.system && cleanText(l.notes))
@@ -314,29 +317,36 @@ export function planSector(input: SectorInput, settings: SpacerSettings): Sector
 			return [{ subsector, location, system: location.system, local, hex: sectorHexNumber(local) }];
 		}),
 	);
-	const systemNames = assignNames(
-		located.map((s) => ({ wanted: s.system.name, placeholder: systemPlaceholder(sector, s.hex) })),
-		"system",
-		warnings,
-	);
+	// System folders sit in their subsector's folder: names are claimed per subsector.
+	const systemNames: { basename: string; alias?: string }[] = new Array(located.length);
+	for (const subsector of input.subsectors) {
+		const indexes = located.flatMap((s, i) => (s.subsector.id === subsector.id ? [i] : []));
+		const names = assignNames(
+			indexes.map((i) => ({ wanted: located[i]?.system.name, placeholder: systemPlaceholder(sector, located[i]?.hex ?? "") })),
+			"system",
+			warnings,
+		);
+		indexes.forEach((i, k) => (systemNames[i] = names[k] as { basename: string; alias?: string }));
+	}
 
+	// Orbit notes sit in their system's folder, beside the system note.
 	const orbitClaims: Claim[] = [];
 	const orbitItems: { systemIndex: number; orbitIndex: number }[] = [];
+	const orbitNames: { basename: string; alias?: string }[] = [];
 	located.forEach(({ system }, systemIndex) => {
 		const systemName = (systemNames[systemIndex] as { basename: string }).basename;
-		system.orbits.forEach((orbit, orbitIndex) => {
-			orbitClaims.push({ wanted: orbit.customName, placeholder: orbitPlaceholder(systemName, orbit.number) });
-			orbitItems.push({ systemIndex, orbitIndex });
-		});
+		const claims = system.orbits.map((orbit) => ({ wanted: orbit.customName, placeholder: orbitPlaceholder(systemName, orbit.number) }));
+		orbitClaims.push(...claims);
+		orbitNames.push(...assignNames(claims, "orbit", warnings, [systemName]));
+		system.orbits.forEach((_, orbitIndex) => orbitItems.push({ systemIndex, orbitIndex }));
 	});
-	const orbitNames = assignNames(orbitClaims, "orbit", warnings);
 
 	const systemPaths: string[] = [];
 	located.forEach(({ subsector, location, system, local, hex }, index) => {
 		const { basename, alias } = systemNames[index] as { basename: string; alias?: string };
-		const path = notePath(folders.systems, basename);
-		systemPaths.push(path);
 		const subsectorPath = subsectorPaths.get(subsector.id) as string;
+		const path = folderNotePath(folderOf(subsectorPath), basename);
+		systemPaths.push(path);
 		notes.push(
 			buildSystemNote({
 				path,
@@ -360,7 +370,7 @@ export function planSector(input: SectorInput, settings: SpacerSettings): Sector
 		const { basename, alias } = orbitNames[index] as { basename: string; alias?: string };
 		notes.push(
 			buildOrbitNote({
-				path: notePath(folders.orbits, basename),
+				path: notePath(folderOf(systemPaths[systemIndex] as string), basename),
 				basename,
 				alias,
 				placeholder: orbitClaims[index]?.placeholder as string,
@@ -374,7 +384,8 @@ export function planSector(input: SectorInput, settings: SpacerSettings): Sector
 		);
 	});
 
-	const folderList = [folders.root, folders.subsectors, folders.systems, folders.orbits, folders.maps, folders.bases];
+	// Parents before children, so each folder can be created in turn.
+	const folderList = [folders.root, folders.maps, folders.bases, ...[...subsectorPaths.values(), ...systemPaths].map(folderOf)];
 	return {
 		sector,
 		seed: input.seed,

@@ -81,11 +81,14 @@ export function createDeleteListener(app: App, settings: SpacerSettings): (file:
 			`${plural(orphans.length, "orbit note")} of the deleted system remain. Without their system they no longer appear on any map. Delete them, and their world maps, too? They go to the trash, following Obsidian's setting for deleted files.`,
 			"Delete orbits",
 		);
+		const folder = orphans[0]?.parent;
 		if (!ok) {
-			new Notice(`The orbit notes were kept, in ${root}/Orbits.`);
+			new Notice(`The orbit notes were kept, in ${folder?.path ?? root}.`);
 			return;
 		}
 		for (const orbit of orphans) await app.fileManager.trashFile(orbit);
+		// The system's folder held only the system and its orbits: once empty, it goes too.
+		if (folder && folder.children.length === 0) await app.fileManager.trashFile(folder);
 	};
 
 	const process = async () => {

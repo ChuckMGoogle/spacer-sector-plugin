@@ -8,7 +8,7 @@ import { sectorHexNumber, subsectorHexLabel } from "../model/coordinates";
 import type { StarSystem, Subsector } from "../model/generator";
 import { orbitId } from "../model/ids";
 import { orbitPlaceholder, sanitizeName, subsectorPlaceholder, systemPlaceholder } from "../model/naming";
-import { joinPath } from "./layout";
+import { FolderNames, inOwnFolder, joinPath, renameNote, type PathRename } from "./layout";
 import { locationNoteLine } from "./sections";
 
 export interface ExistingNote {
@@ -31,6 +31,8 @@ export interface Rename {
 	toBasename: string;
 	/** The name as given, when sanitizing changed it; added to aliases. */
 	alias?: string;
+	/** For a subsector or system: its folder's rename, done before the note's. */
+	folder?: PathRename;
 }
 
 export interface NotesFill {
@@ -76,37 +78,29 @@ function short(text: string): string {
 	return flat.length > 60 ? `${flat.slice(0, 57)}…` : flat;
 }
 
-/** Note names in use, per folder, compared ignoring case. */
-class Folders {
-	private readonly names = new Map<string, Set<string>>();
-
-	constructor(notes: ExistingNote[]) {
-		for (const note of notes) this.set(folderOf(note.path)).add(note.basename.toLowerCase());
+/** Names in use: every note in its folder, and every folder note's folder in the folder above. */
+function namesOf(notes: ExistingNote[]): FolderNames {
+	const names = new FolderNames();
+	for (const note of notes) {
+		names.add(folderOf(note.path), note.basename);
+		if (inOwnFolder(note.path, note.spacerType)) names.add(folderOf(folderOf(note.path)), folderOf(note.path).slice(folderOf(note.path).lastIndexOf("/") + 1));
 	}
-
-	private set(folder: string): Set<string> {
-		let names = this.names.get(folder);
-		if (!names) this.names.set(folder, (names = new Set()));
-		return names;
-	}
-
-	isFree(folder: string, name: string, current: string): boolean {
-		return name.toLowerCase() === current.toLowerCase() || !this.set(folder).has(name.toLowerCase());
-	}
-
-	move(folder: string, from: string, to: string): void {
-		const names = this.set(folder);
-		names.delete(from.toLowerCase());
-		names.add(to.toLowerCase());
-	}
+	return names;
 }
 
 export function planMerge(input: MergeInput, existing: ExistingNote[]): MergePlan {
 	const { sector } = input;
 	const byId = new Map(existing.map((n) => [n.spacerId, n]));
-	const folders = new Folders(existing);
+	const names = namesOf(existing);
 	const plan: MergePlan = { renames: [], notesFills: [], locationAdds: [], applied: [], differences: [] };
 	const finalPath = new Map(existing.map((n) => [n.spacerId, n.path]));
+	// Folders renamed so far, from their path now to their final path.
+	const folderMoves: [string, string][] = [];
+	const finalOf = (path: string): string => {
+		let best: [string, string] | undefined;
+		for (const move of folderMoves) if ((path === move[0] || path.startsWith(`${move[0]}/`)) && (!best || move[0].length > best[0].length)) best = move;
+		return best ? best[1] + path.slice(best[0].length) : path;
+	};
 	const finalName = new Map(existing.map((n) => [n.spacerId, n.basename]));
 
 	// Same sector? Compare where the systems are.
@@ -134,13 +128,21 @@ export function planMerge(input: MergeInput, existing: ExistingNote[]): MergePla
 	}
 
 	const rename = (note: ExistingNote, toBasename: string, alias: string | undefined, what: string): boolean => {
-		const folder = folderOf(note.path);
-		if (!folders.isFree(folder, toBasename, note.basename)) {
+		// A subsector's or system's name is also its folder's, checked in the folder above.
+		const own = inOwnFolder(note.path, note.spacerType);
+		const where = own ? folderOf(note.path) : note.path;
+		const folder = folderOf(where);
+		const current = where.slice(where.lastIndexOf("/") + 1).replace(/\.md$/, "");
+		if (current.toLowerCase() !== toBasename.toLowerCase() && names.has(folder, toBasename)) {
 			plan.differences.push(`${what}: the name "${toBasename}" is already used in ${folder}, so ${note.basename} keeps its name.`);
 			return false;
 		}
-		folders.move(folder, note.basename, toBasename);
-		const toPath = joinPath(folder, `${toBasename}.md`);
+		names.remove(folder, current);
+		names.add(folder, toBasename);
+		const steps = renameNote(note.path, note.spacerType, toBasename, finalOf(folder));
+		const folderStep = own ? steps.find((r) => r.from === where) : undefined;
+		if (folderStep) folderMoves.push([folderStep.from, folderStep.to]);
+		const toPath = steps[steps.length - 1]?.to ?? joinPath(finalOf(folder), `${toBasename}.md`);
 		plan.renames.push({
 			spacerId: note.spacerId,
 			fromPath: note.path,
@@ -148,6 +150,7 @@ export function planMerge(input: MergeInput, existing: ExistingNote[]): MergePla
 			fromBasename: note.basename,
 			toBasename,
 			...(alias ? { alias } : {}),
+			...(folderStep ? { folder: folderStep } : {}),
 		});
 		finalPath.set(note.spacerId, toPath);
 		finalName.set(note.spacerId, toBasename);
@@ -273,13 +276,11 @@ export function planMerge(input: MergeInput, existing: ExistingNote[]): MergePla
 		}
 	}
 
-	// Fills and additions were recorded with paths from before the renames.
-	for (const fill of plan.notesFills) fill.path = pathAfter(fill.path, existing, finalPath);
-	for (const add of plan.locationAdds) add.path = pathAfter(add.path, existing, finalPath);
+	// Fills and additions were recorded with paths from before the renames:
+	// a renamed note's new path, or its path in a renamed folder.
+	const renamedTo = new Map(plan.renames.map((r) => [r.fromPath, r.toPath]));
+	const pathAfter = (path: string): string => renamedTo.get(path) ?? finalOf(path);
+	for (const fill of plan.notesFills) fill.path = pathAfter(fill.path);
+	for (const add of plan.locationAdds) add.path = pathAfter(add.path);
 	return plan;
-}
-
-function pathAfter(path: string, existing: ExistingNote[], finalPath: Map<string, string>): string {
-	const note = existing.find((n) => n.path === path);
-	return note ? (finalPath.get(note.spacerId) ?? path) : path;
 }

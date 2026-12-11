@@ -1,10 +1,11 @@
-// The Rename and Rename sector commands, and orbits following a system the
-// user renamed in Obsidian.
-import { Notice, TFile, TFolder, normalizePath, type App } from "obsidian";
+// The Rename and Rename sector commands, and keeping folder notes, their
+// folders and placeholder orbits in step after the user renames something in
+// Obsidian.
+import { Notice, TAbstractFile, TFile, TFolder, normalizePath, type App } from "obsidian";
 import type { SpacerSettings } from "../settings";
-import { joinPath } from "../vault/layout";
+import { folderOf, isFolderNote, joinPath, nameOf } from "../vault/layout";
 import { countLinkUpdates, isRenaming, renameAll, type RenameStep } from "../vault/rename";
-import { planItemRename, planOrbitsFollow, planSectorRename, placeholderOf, type FileRename } from "../vault/rename-plan";
+import { planFolderFollows, planItemRename, planNoteFollows, planSectorRename, placeholderOf, type FileRename, type RenamePlan } from "../vault/rename-plan";
 import { confirmLinkUpdates } from "../ui/link-updates";
 import { NameModal } from "../ui/modals";
 import { ALL_MAPS, mapsShowing } from "../render/targets";
@@ -12,14 +13,17 @@ import { refreshMaps } from "../vault/maps";
 import { updateWorldTitles } from "../vault/world-maps";
 import { readSectorContext, spacerType } from "./sector-notes";
 
-function fileAt(app: App, path: string): TFile {
-	const file = app.vault.getAbstractFileByPath(normalizePath(path));
-	if (!(file instanceof TFile)) throw new Error(`Missing file: ${path}`);
-	return file;
+function itemAt(app: App, path: string): TAbstractFile {
+	const item = app.vault.getAbstractFileByPath(normalizePath(path));
+	if (!item) throw new Error(`Missing file or folder: ${path}`);
+	return item;
 }
 
-const toSteps = (app: App, renames: FileRename[], pathNow: (p: string) => string = (p) => p): RenameStep[] =>
-	renames.map((r) => ({ item: fileAt(app, pathNow(r.from)), toPath: r.to, ...(r.alias ? { alias: r.alias } : {}) }));
+/** Steps for a plan's renames. Items are found before any rename, by their paths now. */
+const toSteps = (app: App, renames: FileRename[]): RenameStep[] =>
+	renames.map((r) => ({ item: itemAt(app, r.from), toPath: r.to, ...(r.alias ? { alias: r.alias } : {}) }));
+
+const notesIn = (renames: FileRename[]): number => renames.filter((r) => r.from.endsWith(".md")).length;
 
 function showWarnings(warnings: string[]): void {
 	for (const warning of warnings) new Notice(warning, 10000);
@@ -78,7 +82,7 @@ export function renameCurrentNote(app: App, settings: SpacerSettings, file: TFil
 			await renameAll(app, steps, { scopeBefore: context.root, ...(renamesItself ? {} : { prior: [{ file, oldPath: file.path }] }) });
 			await redrawFor(app, settings, context.sectorNote, note.spacerId);
 			showWarnings(plan.warnings);
-			new Notice(plan.renames.length > 1 ? `Renamed ${plan.renames.length} notes.` : `Renamed to ${file.basename}.`);
+			new Notice(notesIn(plan.renames) > 1 ? `Renamed ${notesIn(plan.renames)} notes.` : `Renamed to ${file.basename}.`);
 		},
 	}).open();
 }
@@ -126,9 +130,7 @@ export function renameSector(app: App, settings: SpacerSettings, file: TFile): v
 			const folder = app.vault.getAbstractFileByPath(root);
 			if (!(folder instanceof TFolder)) return;
 
-			// Plan paths are after the folder move; find the files where they are now.
-			const before = (path: string) => (path.startsWith(`${plan.newRoot}/`) ? root + path.slice(plan.newRoot.length) : path);
-			const steps: RenameStep[] = [{ item: folder, toPath: plan.newRoot }, ...toSteps(app, plan.renames, before)];
+			const steps: RenameStep[] = [{ item: folder, toPath: plan.newRoot }, ...toSteps(app, plan.renames)];
 			if (!(await confirmLinkUpdates(app, countLinkUpdates(app, steps, root)))) return;
 
 			const progress = new Notice(`Renaming sector ${oldName}…`, 0);
@@ -141,15 +143,14 @@ export function renameSector(app: App, settings: SpacerSettings, file: TFile): v
 				});
 				const newBase = plan.renames.find((r) => r.to.endsWith(".base"));
 				if (newBase) {
-					await app.vault.process(fileAt(app, newBase.to), (text) =>
-						text.replace(`file.inFolder(${JSON.stringify(root)})`, `file.inFolder(${JSON.stringify(plan.newRoot)})`),
-					);
+					const base = itemAt(app, newBase.to);
+					if (base instanceof TFile) await app.vault.process(base, (text) => text.split(JSON.stringify(`${root}/`)).join(JSON.stringify(`${plan.newRoot}/`)));
 				}
 				progress.setMessage(`Redrawing maps of ${sectorNote.basename}…`);
 				await refreshMaps(app, settings, sectorNote, ALL_MAPS);
 				await updateWorldTitles(app, settings, sectorNote);
 				showWarnings(plan.warnings);
-				new Notice(`Sector renamed to ${sectorNote.basename}: ${plan.renames.length} files renamed.`);
+				new Notice(`Sector renamed to ${sectorNote.basename}: ${plan.renames.length} files and folders renamed.`);
 			} finally {
 				progress.hide();
 			}
@@ -157,9 +158,13 @@ export function renameSector(app: App, settings: SpacerSettings, file: TFile): v
 	}).open();
 }
 
-/** After the user renames a sector note in Obsidian: orbits follow systems, and links go back to full paths. */
-export function createRenameListener(app: App, settings: SpacerSettings): (file: unknown, oldPath: string) => void {
-	const queue: { file: TFile; oldPath: string }[] = [];
+/**
+ * After the user renames something of a sector in Obsidian: a folder note and
+ * its folder keep the same name, a system's unnamed orbits follow its name,
+ * and links go back to full paths.
+ */
+export function createRenameListener(app: App, settings: SpacerSettings): (file: TAbstractFile, oldPath: string) => void {
+	const queue: { item: TAbstractFile; oldPath: string }[] = [];
 	let timer: number | undefined;
 
 	const process = async () => {
@@ -169,49 +174,71 @@ export function createRenameListener(app: App, settings: SpacerSettings): (file:
 			return;
 		}
 		const items = queue.splice(0);
-		for (const { file, oldPath } of items) {
+		// Renaming a folder also reports every file inside it, moved but not renamed: those need nothing of their own.
+		const movedFolders = items.filter((i) => i.item instanceof TFolder).map((i) => i.oldPath);
+		const movedWith = (oldPath: string) => movedFolders.some((f) => oldPath.startsWith(`${f}/`));
+		for (const { item, oldPath } of items) {
+			if (item instanceof TFile && movedWith(oldPath) && nameOf(oldPath) === item.name) continue;
 			try {
-				await follow(file, oldPath);
+				if (item instanceof TFolder) await followFolder(item, oldPath);
+				else if (item instanceof TFile) await followNote(item, oldPath);
 			} catch (error) {
-				new Notice(`Couldn't update notes after renaming ${file.basename}: ${error instanceof Error ? error.message : String(error)}`, 10000);
+				new Notice(`Couldn't update notes after renaming ${item.name}: ${error instanceof Error ? error.message : String(error)}`, 10000);
 			}
 		}
 	};
 
-	const follow = async (file: TFile, oldPath: string) => {
+	const apply = async (plan: RenamePlan, root: string, prior: { file: TFile; oldPath: string }[]): Promise<boolean> => {
+		if ("error" in plan) {
+			new Notice(plan.error, 10000);
+			return false;
+		}
+		if (plan.renames.length === 0) return false;
+		const steps = toSteps(app, plan.renames);
+		if (!(await confirmLinkUpdates(app, countLinkUpdates(app, steps, root)))) return false;
+		await renameAll(app, steps, { scopeBefore: root, prior });
+		showWarnings(plan.warnings);
+		return true;
+	};
+
+	/** A note was renamed: a folder note's folder follows, then a system's orbits. */
+	const followNote = async (file: TFile, oldPath: string) => {
 		const type = spacerType(app, file);
 		if (!type) return;
 		const context = readSectorContext(app, file);
 		if (!context) return;
 		const prior = [{ file, oldPath }];
-		const oldBasename = oldPath.slice(oldPath.lastIndexOf("/") + 1).replace(/\.md$/, "");
-		if (type === "system" && oldBasename !== file.basename) {
-			const note = context.notes.find((n) => n.path === file.path);
-			const plan = note ? planOrbitsFollow(note, oldBasename, context.notes, context.sectorNote.basename) : undefined;
-			if (plan && !("error" in plan) && plan.renames.length > 0) {
-				const steps = toSteps(app, plan.renames);
-				if (await confirmLinkUpdates(app, countLinkUpdates(app, steps, context.root))) {
-					await renameAll(app, steps, { scopeBefore: context.root, prior });
-					showWarnings(plan.warnings);
-					await redrawFor(app, settings, context.sectorNote, note?.spacerId ?? "");
-					return;
-				}
-			}
-		}
+		const oldBasename = nameOf(oldPath).replace(/\.md$/, "");
 		if (type === "sector" && oldBasename !== file.basename) {
 			new Notice("To rename a sector, use the Rename sector command: it also renames its folder and placeholder names.", 10000);
 		}
-		await renameAll(app, [], { scopeBefore: context.root, prior });
-		const spacerId = context.notes.find((n) => n.path === file.path)?.spacerId;
-		if (oldBasename !== file.basename && type !== "sector" && spacerId) await redrawFor(app, settings, context.sectorNote, spacerId);
+		const note = context.notes.find((n) => n.path === file.path);
+		const followed = note && oldBasename !== file.basename && (isFolderNote(type) || type === "orbit") && (await apply(planFolderFollows(note, oldBasename, context.notes, context.sectorNote.basename), context.root, prior));
+		if (!followed) await renameAll(app, [], { scopeBefore: context.root, prior });
+		if (oldBasename !== file.basename && type !== "sector" && note) await redrawFor(app, settings, context.sectorNote, note.spacerId);
 	};
 
-	return (file, oldPath) => {
-		if (isRenaming() || !(file instanceof TFile) || file.extension !== "md") return;
-		queue.push({ file, oldPath });
+	/** A folder was renamed: the folder note inside takes its name, then a system's orbits follow. */
+	const followFolder = async (folder: TFolder, oldPath: string) => {
+		const oldName = nameOf(oldPath);
+		if (oldName === folder.name) return;
+		const inside = folder.children.find((c): c is TFile => c instanceof TFile && c.basename === oldName && isFolderNote(spacerType(app, c) ?? ""));
+		if (!inside) return;
+		const context = readSectorContext(app, inside);
+		if (!context) return;
+		const prior = [{ file: inside, oldPath: `${oldPath}/${inside.name}` }];
+		const followed = await apply(planNoteFollows(folder.path, oldName, context.notes, context.sectorNote.basename), context.root, prior);
+		if (!followed) await renameAll(app, [], { scopeBefore: context.root, prior });
+		const note = context.notes.find((n) => n.path === inside.path);
+		if (note) await redrawFor(app, settings, context.sectorNote, note.spacerId);
+	};
+
+	return (item, oldPath) => {
+		if (isRenaming()) return;
+		if (item instanceof TFile && item.extension !== "md") return;
+		queue.push({ item, oldPath });
 		if (timer !== undefined) window.clearTimeout(timer);
 		// Give Obsidian time to finish updating links for the rename.
 		timer = window.setTimeout(() => void process(), 750);
 	};
 }
-

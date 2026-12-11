@@ -4,28 +4,19 @@ import { sectorHexNumber, subsectorHexLabel, type LocalHex } from "../model/coor
 import { tables, type Orbit, type OrbitKind, type StarKind, type StarSystem } from "../model/generator";
 import { mapFileName, noteName, orbitPlaceholder, systemPlaceholder } from "../model/naming";
 import type { Origin } from "../model/types";
-import { joinPath, noteLink, notePath } from "./layout";
+import { FolderNames, folderNotePath, folderOf, joinPath, noteLink, notePath } from "./layout";
 import { buildOrbitNote, buildSystemNote, type PlannedNote } from "./plan";
 
 export interface AdditionContext {
 	sector: string;
 	sectorPath: string;
 	seed: number;
-	systemsFolder: string;
-	orbitsFolder: string;
 	mapsFolder: string;
-	/** Note names in use in the Systems and Orbits folders. */
-	systemNames: ReadonlySet<string>;
-	orbitNames: ReadonlySet<string>;
+	/** Names in use in the sector's folders. Planning claims the names it uses, so several plans in a row don't clash. */
+	names: FolderNames;
 }
 
 export type Added = { notes: PlannedNote[] } | { error: string };
-
-const taken = (names: ReadonlySet<string>, name: string): boolean => {
-	const key = name.toLowerCase();
-	for (const n of names) if (n.toLowerCase() === key) return true;
-	return false;
-};
 
 /** Every local hex of a subsector, in the generator's order. */
 export function subsectorHexes(subsector: string): LocalHex[] {
@@ -43,10 +34,10 @@ export function hexLabel(local: LocalHex): string {
  * with the wanted name kept as an alias. Undefined when even the placeholder
  * is taken.
  */
-function freeName(names: ReadonlySet<string>, wanted: string | undefined, placeholder: string): { basename: string; alias?: string } | undefined {
+function freeName(names: FolderNames, folder: string, wanted: string | undefined, placeholder: string): { basename: string; alias?: string } | undefined {
 	const chosen = noteName(wanted, placeholder);
-	if (!taken(names, chosen.basename)) return chosen;
-	if (chosen.basename === placeholder || taken(names, placeholder)) return undefined;
+	if (!names.has(folder, chosen.basename)) return chosen;
+	if (chosen.basename === placeholder || names.has(folder, placeholder)) return undefined;
 	return { basename: placeholder, alias: wanted?.trim() ?? "" };
 }
 
@@ -64,10 +55,13 @@ export function planSystem(context: AdditionContext, subsectorPath: string, loca
 	const { wantedName = "", notes, fallBack = false } = typeof options === "string" ? { wantedName: options } : options;
 	const hex = sectorHexNumber(local);
 	const placeholder = systemPlaceholder(context.sector, hex);
-	const name = fallBack ? freeName(context.systemNames, wantedName, placeholder) : noteName(wantedName, placeholder);
-	if (!name || taken(context.systemNames, name.basename)) return { error: `${name?.basename ?? placeholder} is already used in ${context.systemsFolder}.` };
+	// The system's folder goes in its subsector's folder.
+	const subsectorFolder = folderOf(subsectorPath);
+	const name = fallBack ? freeName(context.names, subsectorFolder, wantedName, placeholder) : noteName(wantedName, placeholder);
+	if (!name || context.names.has(subsectorFolder, name.basename)) return { error: `${name?.basename ?? placeholder} is already used in ${subsectorFolder}.` };
 	const { basename, alias } = name;
-	const systemPath = notePath(context.systemsFolder, basename);
+	const systemPath = folderNotePath(subsectorFolder, basename);
+	const systemFolder = folderOf(systemPath);
 	const sectorLink = noteLink(context.sectorPath);
 	const planned = [
 		buildSystemNote({
@@ -84,15 +78,17 @@ export function planSystem(context: AdditionContext, subsectorPath: string, loca
 			notes,
 		}),
 	];
-	const orbitNames = new Set(context.orbitNames);
+	// Orbit notes go beside the system note, in its folder.
+	const names = new FolderNames();
+	names.add(systemFolder, basename);
 	for (const orbit of system.orbits) {
 		const orbitPlaceholderName = orbitPlaceholder(basename, orbit.number);
-		const orbitName = freeName(orbitNames, orbit.customName, orbitPlaceholderName);
-		if (!orbitName) return { error: `${orbitPlaceholderName} is already used in ${context.orbitsFolder}.` };
-		orbitNames.add(orbitName.basename);
+		const orbitName = freeName(names, systemFolder, orbit.customName, orbitPlaceholderName);
+		if (!orbitName) return { error: `${orbitPlaceholderName} is already used in ${systemFolder}.` };
+		names.add(systemFolder, orbitName.basename);
 		planned.push(
 			buildOrbitNote({
-				path: notePath(context.orbitsFolder, orbitName.basename),
+				path: notePath(systemFolder, orbitName.basename),
 				basename: orbitName.basename,
 				alias: orbitName.alias,
 				placeholder: orbitPlaceholderName,
@@ -105,6 +101,7 @@ export function planSystem(context: AdditionContext, subsectorPath: string, loca
 			}),
 		);
 	}
+	context.names.add(subsectorFolder, basename);
 	return { notes: planned };
 }
 
@@ -118,11 +115,14 @@ export function planOrbit(
 ): Added {
 	const placeholder = orbitPlaceholder(system.basename, orbit.number);
 	const { basename, alias } = noteName(wantedName, placeholder);
-	if (taken(context.orbitNames, basename)) return { error: `${basename} is already used in ${context.orbitsFolder}.` };
+	// Orbit notes go beside the system note, in its folder.
+	const folder = folderOf(system.path);
+	if (context.names.has(folder, basename)) return { error: `${basename} is already used in ${folder}.` };
+	context.names.add(folder, basename);
 	return {
 		notes: [
 			buildOrbitNote({
-				path: notePath(context.orbitsFolder, basename),
+				path: notePath(folder, basename),
 				basename,
 				alias,
 				placeholder,

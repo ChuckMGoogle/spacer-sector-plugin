@@ -7,6 +7,7 @@ import { buildModel } from "../src/render/model";
 import { renderSectorMap } from "../src/render/sector-map";
 import { renderSubsectorMap } from "../src/render/subsector-map";
 import { planSystem, type AdditionContext } from "../src/vault/additions";
+import { FolderNames } from "../src/vault/layout";
 import { planGeneratedSector, planImportedSector } from "../src/vault/sources";
 
 const sample = (): any => JSON.parse(readFileSync(new URL("../docs/loner-spacer-sector.json", import.meta.url), "utf8"));
@@ -120,18 +121,15 @@ describe("revealing a system with names", () => {
 		sector: "Alpha",
 		sectorPath: "Sectors/Alpha/Alpha.md",
 		seed: 1,
-		systemsFolder: "Sectors/Alpha/Systems",
-		orbitsFolder: "Sectors/Alpha/Orbits",
 		mapsFolder: "Sectors/Alpha/Maps",
-		systemNames: new Set(["Kestrel"]),
-		orbitNames: new Set(),
+		names: new FolderNames(["Sectors/Alpha/Alpha Subsector A/Kestrel/Kestrel.md", "Sectors/Alpha/Alpha Subsector A/Kestrel"]),
 	};
 	const { sector } = restoreSectorFile(sample());
 	const found = sector.flatMap((s) => s.locations.filter((l) => l.system).map((l) => ({ local: { subsector: s.id, x: l.x, y: l.y }, system: l.system! })))[0]!;
 
 	it("falls back to the placeholder when the name is taken, keeping it as an alias", () => {
 		const system = { ...found.system, name: "Kestrel", orbits: found.system.orbits.map((o, i) => (i === 0 ? { ...o, customName: "Haven" } : o)) };
-		const added = planSystem(context, "Sectors/Alpha/Subsectors/Alpha Subsector A.md", found.local, system, "generated", { wantedName: "Kestrel", fallBack: true });
+		const added = planSystem(context, "Sectors/Alpha/Alpha Subsector A/Alpha Subsector A.md", found.local, system, "generated", { wantedName: "Kestrel", fallBack: true });
 		if ("error" in added) throw new Error(added.error);
 		const [systemNote, firstOrbit] = added.notes;
 		expect(systemNote!.basename).toBe(systemNote!.placeholder);
@@ -141,6 +139,6 @@ describe("revealing a system with names", () => {
 	});
 
 	it("still refuses a taken name for a system made by hand", () => {
-		expect(planSystem(context, "x.md", found.local, found.system, "custom", "Kestrel")).toHaveProperty("error");
+		expect(planSystem(context, "Sectors/Alpha/Alpha Subsector A/Alpha Subsector A.md", found.local, found.system, "custom", "Kestrel")).toHaveProperty("error");
 	});
 });

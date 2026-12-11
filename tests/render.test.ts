@@ -41,7 +41,7 @@ describe("rendering the sample sector", () => {
 	it("renders a system note", () => {
 		const system = plan.notes.find((n) => n.spacerType === "system") as PlannedNote;
 		const { body } = split(renderNote(system, plan, byPath));
-		expect(body).toContain("**Up:** [[Sectors/Alpha/Alpha|Alpha]] › [[Sectors/Alpha/Subsectors/Jewell|Jewell]]");
+		expect(body).toContain("**Up:** [[Sectors/Alpha/Alpha|Alpha]] › [[Sectors/Alpha/Jewell/Jewell|Jewell]]");
 		expect(body).toContain(`![[Sectors/Alpha/Maps/Alpha system ${system.spacerId}.svg]]`);
 		expect(body).toContain("- **Star:** ");
 		expect(body).toContain("## Orbits\n![[Sectors/Alpha/Alpha.base#Orbits here]]");
@@ -73,7 +73,7 @@ describe("rendering the sample sector", () => {
 
 	it("writes a .base file that parses and names every embedded view", () => {
 		const base = parse(renderBase(plan));
-		expect(base.filters.and[0]).toBe('file.inFolder("Sectors/Alpha")');
+		expect(base.filters.and[0]).toBe('file.path.startsWith("Sectors/Alpha/")');
 		const names = base.views.map((v: { name: string }) => v.name);
 		expect(names).toEqual(["Subsectors", "Systems here", "Orbits here", "Systems", "Worlds", "Unnamed", "Discoveries"]);
 		for (const note of plan.notes) {

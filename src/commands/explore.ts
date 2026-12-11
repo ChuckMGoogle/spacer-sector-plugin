@@ -158,8 +158,8 @@ export async function exploreAll(app: App, settings: SpacerSettings, file: TFile
 	try {
 		await quietly(async () => {
 			const origin = originOf(app, sectorNote);
-			// Names taken so far, including those planned in this run.
-			const add = { ...addition.add, systemNames: new Set(addition.add.systemNames), orbitNames: new Set(addition.add.orbitNames) };
+			// Planning claims names as it goes, so systems planned in this run don't clash.
+			const add = addition.add;
 			const planned: PlannedNote[] = [];
 			const ancestors = [ancestor(add.sectorPath)];
 			for (const f of subsectorNotes.values()) ancestors.push(ancestor(f.path, add.sectorPath));
@@ -168,7 +168,6 @@ export async function exploreAll(app: App, settings: SpacerSettings, file: TFile
 				if (!subsectorNote) continue;
 				const added = planSystem(add, subsectorNote.path, local, system, origin, { wantedName: system.name ?? "", ...(text ? { notes: text } : {}), fallBack: true });
 				if ("error" in added) throw new Error(added.error);
-				for (const n of added.notes) (n.spacerType === "system" ? add.systemNames : add.orbitNames).add(n.basename);
 				planned.push(...added.notes);
 			}
 			progress.setMessage(`Exploring ${sectorNote.basename}: creating ${planned.length} notes…`);

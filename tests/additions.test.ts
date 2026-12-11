@@ -11,20 +11,20 @@ import {
 	subsectorHexes,
 	type AdditionContext,
 } from "../src/vault/additions";
+import { FolderNames } from "../src/vault/layout";
 import { indexPlan, renderNote } from "../src/vault/render";
 import type { PlannedNote, SectorPlan } from "../src/vault/plan";
 
-const context = (systems: string[] = [], orbits: string[] = []): AdditionContext => ({
+/** `taken`: paths of notes and folders already in the vault. */
+const context = (taken: string[] = []): AdditionContext => ({
 	sector: "Gamma",
 	sectorPath: "Sectors/Gamma/Gamma.md",
 	seed: 7,
-	systemsFolder: "Sectors/Gamma/Systems",
-	orbitsFolder: "Sectors/Gamma/Orbits",
 	mapsFolder: "Sectors/Gamma/Maps",
-	systemNames: new Set(systems),
-	orbitNames: new Set(orbits),
+	names: new FolderNames(taken),
 });
-const SUB = "Sectors/Gamma/Subsectors/Spinward Reach.md";
+const SR = "Sectors/Gamma/Spinward Reach";
+const SUB = `${SR}/Spinward Reach.md`;
 const hex = { subsector: "C", x: 2, y: 3 }; // sector hex 1803
 
 describe("subsector hexes", () => {
@@ -44,11 +44,11 @@ describe("discovered system", () => {
 	const [sys, ...orbits] = added.notes as [PlannedNote, ...PlannedNote[]];
 
 	it("plans the system and its orbits with placeholders", () => {
-		expect(sys.path).toBe("Sectors/Gamma/Systems/Gamma 1803.md");
+		expect(sys.path).toBe(`${SR}/Gamma 1803/Gamma 1803.md`);
 		expect(sys.frontmatter).toMatchObject({
 			spacer_id: "1803",
 			origin: "discovered",
-			subsector: "[[Sectors/Gamma/Subsectors/Spinward Reach|Spinward Reach]]",
+			subsector: `[[${SR}/Spinward Reach|Spinward Reach]]`,
 			subsector_hex: "C 0203",
 			star: "Yellow Star",
 			orbit_count: 3,
@@ -67,15 +67,16 @@ describe("discovered system", () => {
 		const plan = { notes: [...ancestors, ...added.notes], basePath: "Sectors/Gamma/Gamma.base" } as SectorPlan;
 		const body = renderNote(orbits[1]!, plan, indexPlan(plan));
 		expect(body).toContain(
-			"**Up:** [[Sectors/Gamma/Gamma|Gamma]] › [[Sectors/Gamma/Subsectors/Spinward Reach|Spinward Reach]] › [[Sectors/Gamma/Systems/Gamma 1803|Gamma 1803]]",
+			`**Up:** [[Sectors/Gamma/Gamma|Gamma]] › [[${SR}/Spinward Reach|Spinward Reach]] › [[${SR}/Gamma 1803/Gamma 1803|Gamma 1803]]`,
 		);
 	});
 
 	it("refuses names already in use", () => {
-		expect(planSystem(context(["gamma 1803"]), SUB, hex, system, "discovered")).toEqual({
-			error: "Gamma 1803 is already used in Sectors/Gamma/Systems.",
+		expect(planSystem(context([`${SR}/gamma 1803`]), SUB, hex, system, "discovered")).toEqual({
+			error: `Gamma 1803 is already used in ${SR}.`,
 		});
-		expect("error" in planSystem(context([], ["Gamma 1803 Orbit 2"]), SUB, hex, system, "discovered")).toBe(true);
+		// The same name in another subsector is fine: each subsector has its own folder.
+		expect("notes" in planSystem(context(["Sectors/Gamma/Jewell/Gamma 1803"]), SUB, hex, system, "discovered")).toBe(true);
 	});
 });
 
@@ -103,10 +104,10 @@ describe("hand-made system and orbits", () => {
 		expect(world.planet?.name).toBe("Oceanic");
 		expect(world.planet?.civilization.tags).toEqual(["Efficient", "Connected"]);
 
-		const added = planOrbit(context(), { path: "Sectors/Gamma/Systems/Kestrel.md", basename: "Kestrel", hex: "0501" }, world, "custom");
+		const added = planOrbit(context(), { path: `${SR}/Kestrel/Kestrel.md`, basename: "Kestrel", hex: "0501" }, world, "custom");
 		if ("error" in added) throw new Error(added.error);
 		expect(added.notes[0]!.basename).toBe("Kestrel Orbit 2");
-		expect(added.notes[0]!.frontmatter).toMatchObject({ spacer_id: "0501-2", system: "[[Sectors/Gamma/Systems/Kestrel|Kestrel]]", origin: "custom" });
+		expect(added.notes[0]!.frontmatter).toMatchObject({ spacer_id: "0501-2", system: `[[${SR}/Kestrel/Kestrel|Kestrel]]`, origin: "custom" });
 	});
 
 	it("numbers new orbits after the highest", () => {

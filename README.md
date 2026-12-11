@@ -40,24 +40,27 @@ Each sector gets one folder, with one subfolder per kind of note:
 
 ```
 Sectors/Alpha/
-  Alpha.md                  the sector note
-  Alpha.base                Bases views of the sector
-  Subsectors/
-    Alpha Subsector A.md    16 subsector notes, A to P
-  Systems/
-    Alpha 1303.md           one per system
-  Orbits/
-    Alpha 1303 Orbit 3.md   one per orbit
+  Alpha.md                        the sector note
+  Alpha.base                      Bases views of the sector
   Maps/
     Alpha sector.svg
     Alpha subsector A.svg
     Alpha system 1303.svg
-    Alpha world 1303-3.svg  drawn when you ask for it
+    Alpha world 1303-3.svg        drawn when you ask for it
+  Sword Worlds/                   one folder per subsector, A to P
+    Sword Worlds.md               the subsector note
+    Alpha 1303/                   one folder per system
+      Alpha 1303.md               the system note
+      Alpha 1303 Orbit 1.md       one note per orbit
+      Alpha 1303 Orbit 3.md
 ```
 
 - The sector is a 4×4 grid of subsectors, A–D on the top row. Each subsector is 8×10 hexes.
 - Hexes are numbered across the whole sector, from `0101` to `3240`. For example, hex `0503` in subsector B is sector hex `1303`. The subsector's own number is kept in the system's `subsector_hex` property, written `B 0503`.
-- Folders never change as you play. A note shows where it belongs through its links and properties (the **Up:** line, `sector`, `subsector`, `system`), so renaming a system doesn't move anything.
+- Folders follow the sector's hierarchy, so Obsidian's breadcrumbs and the file explorer show where a note belongs: sector › subsector › system › orbit.
+- Subsector and system notes are **folder notes**: each sits in a folder of the same name, and the folder holds the notes below it. Renaming the note renames its folder, and renaming the folder renames its note (see [Names and renames](#names-and-renames)).
+- Two systems in different subsectors may have the same name, because each subsector has its own folder. Within one folder, names must differ.
+- The fastest ways to a note are the maps (click a hex or a system), the **Up:** line, the lists in each note, and search. The folders are there when you want them.
 
 Every note has the same parts, in this order:
 
@@ -283,11 +286,12 @@ To name something, rename its note. You can use the **Rename** command, or renam
 - The maps that show the item are redrawn with the new name, and a world map's title changes to match. The terrain stays the same.
 - **Naming a system renames its orbits that are still on placeholders:** `Alpha 1303 Orbit 3` becomes `Kestrel Orbit 3`. Orbits you've named keep their names.
 - Renaming with the **Rename** command and an empty name returns the note to its placeholder.
+- **A subsector or system note and its folder stay together.** Rename either one, in Obsidian or with **Rename**, and the plugin renames the other to match.
 
 Corner cases:
 
 - **Characters that can't be in a file name**, such as `/ \ : * ? " < > |`, and characters that break links (`# ^ [ ]`) become spaces. The name as you typed it is kept in `aliases`, so links and search still find it.
-- **Two items with the same name** in one folder (ignoring case): the second keeps its placeholder, the wanted name goes into its `aliases`, and you get a notice.
+- **Two items with the same name** in one folder (ignoring case), for example two systems in one subsector: the second keeps its placeholder, the wanted name goes into its `aliases`, and you get a notice.
 - **Renaming the sector** must use **Rename sector**, because the sector name is part of every placeholder, the folder and the map file names. Renaming the sector note in Obsidian shows a notice saying so. Names you've given are kept.
 - **Obsidian's link-update setting.** If Obsidian is set to ask before updating links (**Settings → Files and links → Automatically update internal links** is off), a rename that moves several notes would ask once per note. When that would happen, the plugin offers to turn automatic updates on first. You can also choose to be asked for each note, or cancel. Links inside the sector are updated either way.
 

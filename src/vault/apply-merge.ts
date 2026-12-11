@@ -1,10 +1,16 @@
 // Carries out a merge plan and writes its report note.
-import { normalizePath, TFile, type App } from "obsidian";
+import { normalizePath, TFile, type App, type TAbstractFile } from "obsidian";
 import { noteLink } from "./layout";
 import type { MergePlan } from "./merge";
 import type { ExistingSector } from "./reader";
 import { renameAll, type RenameStep } from "./rename";
 import { findSection, insertSectionBefore, replaceSectionBody } from "./sections";
+
+function itemAt(app: App, path: string): TAbstractFile {
+	const item = app.vault.getAbstractFileByPath(normalizePath(path));
+	if (!item) throw new Error(`Missing folder: ${path}`);
+	return item;
+}
 
 function fileAt(app: App, path: string): TFile {
 	const file = app.vault.getAbstractFileByPath(normalizePath(path));
@@ -42,7 +48,11 @@ function reportPath(app: App, root: string, date: string): string {
 
 /** The plan's renames as steps for the rename engine. */
 export function mergeRenameSteps(app: App, plan: MergePlan): RenameStep[] {
-	return plan.renames.map((r) => ({ item: fileAt(app, r.fromPath), toPath: r.toPath, ...(r.alias ? { alias: r.alias } : {}) }));
+	// Items are found by their paths now, before any rename; a folder goes before the note inside it.
+	return plan.renames.flatMap((r) => [
+		...(r.folder ? [{ item: itemAt(app, r.folder.from), toPath: r.folder.to }] : []),
+		{ item: fileAt(app, r.fromPath), toPath: r.toPath, ...(r.alias ? { alias: r.alias } : {}) },
+	]);
 }
 
 /** Applies the plan and returns the report note. */

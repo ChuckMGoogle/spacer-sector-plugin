@@ -80,6 +80,11 @@ export async function createNotes(app: App, notes: PlannedNote[], ancestors: Pla
 	const plan = { sector: "", seed: 0, folders: [], notes: [...ancestors, ...notes], basePath, mapPaths: [], warnings: [] } satisfies SectorPlan;
 	const byPath = indexPlan(plan);
 	const created: TFile[] = [];
-	for (const note of notes) created.push(await app.vault.create(normalizePath(note.path), renderNote(note, plan, byPath)));
+	for (const note of notes) {
+		// A new system's folder doesn't exist yet.
+		const folder = normalizePath(note.path.slice(0, note.path.lastIndexOf("/")));
+		if (folder && !app.vault.getAbstractFileByPath(folder)) await app.vault.createFolder(folder);
+		created.push(await app.vault.create(normalizePath(note.path), renderNote(note, plan, byPath)));
+	}
 	return created;
 }

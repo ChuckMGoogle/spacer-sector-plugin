@@ -89,7 +89,8 @@ export function renderBase(plan: SectorPlan): string {
 	return [
 		"filters:",
 		"  and:",
-		`    - ${q(`file.inFolder(${JSON.stringify(root)})`)}`,
+		// Notes sit in nested folders below the sector's, so match on the path.
+		`    - ${q(`file.path.startsWith(${JSON.stringify(`${root}/`)})`)}`,
 		`    - ${q(`file.hasProperty("spacer_type")`)}`,
 		"formulas:",
 		`  placeholder: ${q(placeholder)}`,

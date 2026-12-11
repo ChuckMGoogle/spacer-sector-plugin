@@ -14,7 +14,7 @@ import {
 	type Added,
 } from "../vault/additions";
 import { sectorHexNumber, type LocalHex } from "../model/coordinates";
-import { joinPath } from "../vault/layout";
+import { FolderNames, joinPath } from "../vault/layout";
 import type { PlannedNote } from "../vault/plan";
 import { ancestor, createNotes } from "../vault/writer";
 import { AddOrbitModal, AddSystemModal, HexPickerModal } from "../ui/forms";
@@ -27,8 +27,9 @@ export interface Addition {
 	basePath: string;
 }
 
-function namesIn(app: App, folder: string): Set<string> {
-	return new Set(app.vault.getMarkdownFiles().filter((f) => f.parent?.path === folder).map((f) => f.basename));
+/** Names of every note and folder in the sector, per folder. */
+function namesIn(app: App, root: string): FolderNames {
+	return new FolderNames(app.vault.getAllLoadedFiles().filter((f) => f.path.startsWith(`${root}/`)).map((f) => f.path));
 }
 
 export function additionFor(app: App, settings: SpacerSettings, file: TFile): Addition | undefined {
@@ -36,8 +37,6 @@ export function additionFor(app: App, settings: SpacerSettings, file: TFile): Ad
 	if (!context) return undefined;
 	const { sectorNote, root } = context;
 	const seed = Number(app.metadataCache.getFileCache(sectorNote)?.frontmatter?.sector_seed ?? 0);
-	const systemsFolder = joinPath(root, "Systems");
-	const orbitsFolder = joinPath(root, "Orbits");
 	return {
 		context,
 		basePath: joinPath(settings.basesFolder.trim() || root, `${sectorNote.basename}.base`),
@@ -45,14 +44,12 @@ export function additionFor(app: App, settings: SpacerSettings, file: TFile): Ad
 			sector: sectorNote.basename,
 			sectorPath: sectorNote.path,
 			seed,
-			systemsFolder,
-			orbitsFolder,
 			mapsFolder: settings.mapsFolder.trim() || joinPath(root, "Maps"),
-			systemNames: namesIn(app, systemsFolder),
-			orbitNames: namesIn(app, orbitsFolder),
+			names: namesIn(app, root),
 		},
 	};
 }
+
 
 function emptyHexes(addition: Addition, subsector: string): LocalHex[] {
 	const occupied = new Set(addition.context.notes.filter((n) => n.spacerType === "system").map((n) => n.spacerId));

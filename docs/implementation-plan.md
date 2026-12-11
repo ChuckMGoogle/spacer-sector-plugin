@@ -47,30 +47,35 @@ Web generator: sibling repo `LonerSpacerSystemGenerator`, file `js/generator.js`
 
 ## 4. Vault layout
 
-The layout is organized by type rather than by hierarchy. Links, properties and Bases express the hierarchy, so each sector uses five folders however large it grows, and renames never move folders.
+The layout follows the hierarchy (changed 2026-12-11, replacing the earlier one-folder-per-type layout). A note's path, and so Obsidian's breadcrumbs, say where it belongs. Finding a note quickly matters most: through the clickable maps, the **Up:** line and child lists, and search. The file explorer is the last resort, but it should still make sense.
 
 ```
 <Sectors folder>/Alpha/
-  Alpha.md                  sector note
-  Alpha.base                Bases views (Systems, Worlds, Unnamed, ...)
-  Subsectors/
-    Alpha Subsector A.md    (16)
-  Systems/
-    Alpha 1303.md           (one per system)
-  Orbits/
-    Alpha 1303 Orbit 3.md   (one per orbit; moons too, later)
+  Alpha.md                        sector note
+  Alpha.base                      Bases views (Systems, Worlds, Unnamed, ...)
   Maps/
     Alpha sector.svg
     Alpha subsector A.svg
     Alpha system 1303.svg
-    Alpha world 1303-3.svg  (drawn on request)
+    Alpha world 1303-3.svg        (drawn on request)
+  Sword Worlds/                   subsector folder (16)
+    Sword Worlds.md               subsector folder note
+    Alpha 1303/                   system folder (one per system)
+      Alpha 1303.md               system folder note
+      Alpha 1303 Orbit 3.md       (one per orbit; moons: §14)
 ```
+
+- Subsector and system notes are folder notes: a note inside a folder of the same name. Renaming either renames the other; a system's unnamed orbits follow its name.
+- There are no intermediate `Systems/` or `Orbits/` folders: they would add a breadcrumb level without adding information. Folder paths are built in one place (`src/vault/layout.ts`), so adding them later is a small change.
+- Names are unique per folder, compared ignoring case. Two systems in different subsectors may share a name. A subsector can't be called `Maps`.
+- Sectors created with the earlier layout are not migrated. Their notes keep working; a subsector or system note counts as a folder note only when it sits in a folder of its own name, so renames there never rename the shared type folders. Systems added to such a sector get the nested layout.
 
 Settings, with defaults in brackets:
 - Sectors folder [`Sectors`]
 - Maps location: inside each sector [default], or a shared folder such as `09 - Assets/Maps`. Changing it offers to move the existing maps, with their links.
 - `.base` file location: inside each sector [default], or a shared folder such as `10 - Bases`
 - Import folder, used as the starting point of the file picker
+- Roll your own dice [off]: Explore hex and Discover system here ask for the player's rolls (§8.2)
 
 ### Naming
 
@@ -84,7 +89,7 @@ Settings, with defaults in brackets:
 
 - Placeholders include the sector name, so they are unique across a vault that holds several sectors.
 - An item is **named** when its note's file name differs from its placeholder. Bases can find unnamed items by comparing the two.
-- **Renaming means renaming one note,** whether in Obsidian or with the plugin's **Rename** command. Obsidian updates the links. When a system is named, its unnamed orbits' placeholders follow (`Kestrel Orbit 4`), and the plugin renames those notes with `fileManager.renameFile()`.
+- **Renaming means renaming one note,** whether in Obsidian or with the plugin's **Rename** command (for a folder note, its folder too, in either order). Obsidian updates the links. When a system is named, its unnamed orbits' placeholders follow (`Kestrel Orbit 4`), and the plugin renames those notes with `fileManager.renameFile()`.
 - If two items would get the same note name in one folder (compared ignoring case), the later one keeps its placeholder, its wanted name goes into `aliases`, and the import lists a warning. Placeholders are reserved before names are handed out, so a name can never take another item's placeholder.
 - File names are sanitized: characters not allowed in file names (`/ \ : * ? " < > |`) and characters that break links (`# ^ [ ]`) become spaces, and leading dots and trailing dots or spaces are removed. The original name goes into `aliases`. A name with nothing usable left keeps its placeholder.
 - Renames go through `fileManager.renameFile()`, so Obsidian's own link setting applies. If Obsidian is set to ask about updating links and more than one note will be renamed, the plugin first offers to turn on automatic updates, so the user isn't asked once per note. The plugin then rewrites its own links inside the sector with the new name as display text, which Obsidian doesn't update.
@@ -112,7 +117,7 @@ Common to every note: `spacer_type`, `spacer_id`, `sector` (link; not on the sec
 
 Obsidian gives each property name one type across the vault, so a name never changes type between notes. That is why subsector notes have no `subsector` property: on system notes it is a link. `hex` and `subsector_hex` are text, so `0101` keeps its leading zero.
 
-Links in properties use full vault paths with the note's name as display text, e.g. `[[Sectors/Alpha/Systems/Alpha 1303|Alpha 1303]]`. Renames must keep that display text current (checked in the renames step).
+Links in properties use full vault paths with the note's name as display text, e.g. `[[Sectors/Alpha/Sword Worlds/Alpha 1303/Alpha 1303|Alpha 1303]]`. Renames must keep that display text current (checked in the renames step).
 
 All values are ordinary editable properties. Changing `kind` or `world_type` during play is allowed, and it applies the next time the map is drawn.
 
@@ -197,7 +202,7 @@ A sector can be explored hex by hex instead of having every note created at the 
 
 ### 8.2 Your own dice
 
-In a live sector, Explore hex, and Discover system here in any sector, can take dice the player rolled, instead of rolling for them.
+In a live sector, Explore hex, and Discover system here in any sector, can take dice the player rolled, instead of rolling for them. A setting, **Roll your own dice**, turns this on; by default the plugin rolls.
 
 - A dice dialog asks for each roll in turn, labelled with what it is for: occupancy, star, orbits (2d6), the kind of each orbit, a habitable world's planet type, civilization and feature, and the event. Each roll has a **Roll for me** button, and **Roll the rest** finishes with the plugin's dice.
 - The next label depends on the rolls so far (the orbit dice set the number of orbits; a habitable orbit adds three rolls). The dialog follows the generator's order of rolls, and a test checks that order against the vendored generator, so a generator update can't silently shift the labels.
@@ -329,6 +334,8 @@ Users can copy and edit them. This requires an Obsidian version with the Bases c
 - Final ranges for size and water fraction, after seeing the first maps.
 - Which zoom-and-pan map plugin to target in phase 3.
 - Whether to add a best-effort export to the web generator later.
+- **Moons** need a fuller design. At a minimum, a system or orbit note lists its moons as links. Better: an SVG map of the planet with its moons, each clickable to open its note, with breadcrumbs as the complement. To settle: where moon notes live (in the system folder, or the planet becomes a folder note), naming, and which tables roll them.
+- **Clickable maps.** Sector and subsector maps open a system on click (done). Next: clicking an orbit on a system map opens its note.
 
 ## 15. Waiting room
 

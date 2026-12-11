@@ -34,21 +34,32 @@ describe("importing the sample export", () => {
 		expect(plan.warnings).toEqual([]);
 	});
 
-	it("uses the five type folders and the sector's own files", () => {
-		expect(plan.folders).toEqual([
-			"Sectors/Alpha",
-			"Sectors/Alpha/Subsectors",
-			"Sectors/Alpha/Systems",
-			"Sectors/Alpha/Orbits",
-			"Sectors/Alpha/Maps",
-		]);
+	it("nests subsectors, systems and orbits in folders, beside the sector's own files", () => {
+		const folders = plan.folders;
+		expect(folders.slice(0, 2)).toEqual(["Sectors/Alpha", "Sectors/Alpha/Maps"]);
+		expect(folders).toContain("Sectors/Alpha/Jewell");
+		expect(new Set(folders).size).toBe(folders.length);
 		expect(plan.basePath).toBe("Sectors/Alpha/Alpha.base");
 		expect(byId(plan, "S").path).toBe("Sectors/Alpha/Alpha.md");
-		const folderOf = { sector: "Sectors/Alpha", subsector: "Subsectors", system: "Systems", orbit: "Orbits" } as const;
+		const byPath = new Map(plan.notes.map((n) => [n.path, n]));
+		const dir = (path: string) => path.slice(0, path.lastIndexOf("/"));
 		for (const note of plan.notes) {
-			if (note.spacerType === "moon") throw new Error("no moons yet");
-			const expected = note.spacerType === "sector" ? folderOf.sector : `Sectors/Alpha/${folderOf[note.spacerType]}`;
-			expect(note.path).toBe(`${expected}/${note.basename}.md`);
+			switch (note.spacerType) {
+				case "subsector":
+					expect(note.path).toBe(`Sectors/Alpha/${note.basename}/${note.basename}.md`);
+					break;
+				case "system": {
+					const subsector = byPath.get(note.parentPath!)!;
+					expect(note.path).toBe(`${dir(subsector.path)}/${note.basename}/${note.basename}.md`);
+					expect(folders).toContain(dir(note.path));
+					break;
+				}
+				case "orbit": {
+					const system = byPath.get(note.parentPath!)!;
+					expect(note.path).toBe(`${dir(system.path)}/${note.basename}.md`);
+					break;
+				}
+			}
 		}
 	});
 
@@ -223,14 +234,8 @@ describe("generating a sector", () => {
 	it("honours shared map and base folders", () => {
 		const settings = { ...DEFAULT_SETTINGS, sectorsFolder: "Campaign/Sectors/", mapsFolder: "09 - Assets/Maps", basesFolder: "10 - Bases" };
 		const plan = planGeneratedSector("Beta", 6, 1, settings);
-		expect(plan.folders).toEqual([
-			"Campaign/Sectors/Beta",
-			"Campaign/Sectors/Beta/Subsectors",
-			"Campaign/Sectors/Beta/Systems",
-			"Campaign/Sectors/Beta/Orbits",
-			"09 - Assets/Maps",
-			"10 - Bases",
-		]);
+		expect(plan.folders.slice(0, 3)).toEqual(["Campaign/Sectors/Beta", "09 - Assets/Maps", "10 - Bases"]);
+		expect(plan.folders).toContain("Campaign/Sectors/Beta/Beta Subsector A");
 		expect(plan.basePath).toBe("10 - Bases/Beta.base");
 		expect(byId(plan, "S").mapPath).toBe("09 - Assets/Maps/Beta sector.svg");
 	});
