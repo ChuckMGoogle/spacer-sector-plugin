@@ -1,6 +1,10 @@
 import { Notice, Plugin, normalizePath } from "obsidian";
 import { DEFAULT_SETTINGS, type SpacerSettings } from "./settings";
+import { restoreSectorFile } from "./model/generator";
 import { newSectorSeed } from "./model/random";
+import { applyMerge } from "./vault/apply-merge";
+import { DifferentSectorError, planMerge } from "./vault/merge";
+import { findSectorNote, readSector } from "./vault/reader";
 import type { SectorPlan } from "./vault/plan";
 import { planGeneratedSector, planImportedSector } from "./vault/sources";
 import { writePlan } from "./vault/writer";
@@ -31,7 +35,7 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 				new ImportFileModal(
 					this.app,
 					this.settings.importFolder,
-					(text) => {
+					(text, fileName) => {
 						let file: unknown;
 						try {
 							file = JSON.parse(text);
@@ -40,13 +44,37 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 							return;
 						}
 						new SectorOptionsModal(this.app, "Import sector", false, ({ name }) => {
-							void this.createSector(() => planImportedSector(file, name, newSectorSeed(), this.settings));
+							if (findSectorNote(this.app, this.settings, name)) void this.mergeIntoSector(file, fileName, name);
+							else void this.createSector(() => planImportedSector(file, name, newSectorSeed(), this.settings));
 						}).open();
 					},
 					(error) => new Notice(`Couldn't read the file: ${String(error)}`),
 				).open();
 			},
 		});
+	}
+
+	/** Imports into an existing sector: fills gaps and writes a report note. */
+	private async mergeIntoSector(file: unknown, fileName: string, name: string): Promise<void> {
+		const progress = new Notice(`Reading sector ${name}…`, 0);
+		try {
+			const { sector: subsectors, sectorThreshold } = restoreSectorFile(file);
+			const sector = await readSector(this.app, this.settings, name);
+			if (!sector) throw new Error(`Sector ${name} wasn't found.`);
+			const plan = planMerge({ sector: sector.name, subsectors, threshold: sectorThreshold }, sector.notes);
+			progress.setMessage(`Importing into sector ${sector.name}…`);
+			const report = await applyMerge(this.app, sector, plan, fileName);
+			progress.hide();
+			new Notice(
+				`Imported into ${sector.name}: ${plan.applied.length} change${plan.applied.length === 1 ? "" : "s"}, ${plan.differences.length} difference${plan.differences.length === 1 ? "" : "s"} left unchanged. See the report.`,
+				10000,
+			);
+			await this.app.workspace.getLeaf(false).openFile(report);
+		} catch (error) {
+			progress.hide();
+			const message = error instanceof Error ? error.message : String(error);
+			new Notice(error instanceof DifferentSectorError ? `Import refused. ${message}` : `Couldn't import: ${message}`, 15000);
+		}
 	}
 
 	private async createSector(makePlan: () => SectorPlan): Promise<void> {

@@ -1,6 +1,7 @@
 // Renders planned notes as Markdown. Pure, so it is tested without a vault.
 import { noteLink } from "./layout";
 import type { FrontmatterValue, PlannedNote, SectorPlan } from "./plan";
+import { locationNoteLine } from "./sections";
 
 /**
  * YAML for the plan's front matter. Strings are always double-quoted
@@ -54,7 +55,7 @@ export function renderNote(note: PlannedNote, plan: SectorPlan, byPath = indexPl
 	}
 
 	if (note.locationNotes) {
-		const lines = note.locationNotes.map((l) => `- **${l.hex}** (${l.subsectorHex}): ${l.text.replace(/\s*\n\s*/g, " ")}`);
+		const lines = note.locationNotes.map((l) => locationNoteLine(l.hex, l.subsectorHex, l.text));
 		parts.push(["## Location notes", ...lines].join("\n"));
 	}
 

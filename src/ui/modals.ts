@@ -26,7 +26,11 @@ export class SectorOptionsModal extends Modal {
 
 		new Setting(contentEl)
 			.setName("Sector name")
-			.setDesc("Used for the sector's folder and note, and in placeholder names.")
+			.setDesc(
+				this.askThreshold
+					? "Used for the sector's folder and note, and in placeholder names."
+					: "A new name creates the sector. The name of an existing sector fills its gaps: names where it still has placeholders, and empty notes.",
+			)
 			.addText((text) => {
 				text.setPlaceholder("Alpha").onChange((value) => (this.name = value));
 				text.inputEl.addEventListener("keydown", (event) => {
@@ -47,7 +51,7 @@ export class SectorOptionsModal extends Modal {
 
 		new Setting(contentEl).addButton((button) =>
 			button
-				.setButtonText("Create")
+				.setButtonText(this.askThreshold ? "Create" : "Import")
 				.setCta()
 				.onClick(() => this.submit()),
 		);
