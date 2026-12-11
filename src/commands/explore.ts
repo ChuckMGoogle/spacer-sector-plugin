@@ -51,7 +51,8 @@ function unexploredHexes(app: App, addition: Addition, subsectorNote: TFile, sub
 
 const originOf = (app: App, sectorNote: TFile): Origin => (frontmatter(app, sectorNote).origin === "imported" ? "imported" : "generated");
 
-export function exploreHex(app: App, settings: SpacerSettings, file: TFile): void {
+/** Explore hex: the hex given (clicked on a map), or one picked from a list. */
+export function exploreHex(app: App, settings: SpacerSettings, file: TFile, at?: LocalHex): void {
 	const subsector = subsectorOf(app, file);
 	const addition = additionFor(app, settings, file);
 	const exploration = explorationOfNote(app, file);
@@ -63,7 +64,7 @@ export function exploreHex(app: App, settings: SpacerSettings, file: TFile): voi
 	}
 	const { sectorNote, root } = addition.context;
 
-	const picker = new HexPickerModal(app, hexes, (local) => {
+	const explore = (local: LocalHex) => {
 		void (async () => {
 			try {
 				const hex = sectorHexNumber(local);
@@ -99,7 +100,13 @@ export function exploreHex(app: App, settings: SpacerSettings, file: TFile): voi
 				new Notice(`Couldn't explore the hex: ${error instanceof Error ? error.message : String(error)}`, 10000);
 			}
 		})();
-	});
+	};
+	if (at) {
+		if (hexes.some((h) => sectorHexNumber(h) === sectorHexNumber(at))) explore(at);
+		else new Notice(`${sectorHexNumber(at)} has been explored.`);
+		return;
+	}
+	const picker = new HexPickerModal(app, hexes, explore);
 	picker.setPlaceholder("Choose a hex to explore");
 	picker.open();
 }

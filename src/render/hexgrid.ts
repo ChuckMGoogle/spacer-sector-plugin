@@ -59,3 +59,32 @@ export function gridSize(radius: number, cols: number, rows: number): [number, n
 	const h = hexHeight(radius);
 	return [2 * radius + (cols - 1) * 1.5 * radius, rows * h + (cols > 1 ? h / 2 : 0)];
 }
+
+/**
+ * The hex under a point, if any. Columns sit 1.5 radii apart and rows one hex
+ * height apart, with even columns half a hex lower, so the column and row
+ * come straight from the point. Near the slanted edges the neighbouring
+ * column can be the one that holds the point, so the hexes around that first
+ * guess are checked too, and the nearest centre wins.
+ */
+export function hexAt(g: HexGeometry, cols: number, rows: number, x: number, y: number): [number, number] | undefined {
+	const h = hexHeight(g.radius);
+	const col = Math.round((x - g.originX - g.radius) / (1.5 * g.radius)) + 1;
+	let best: [number, number] | undefined;
+	let bestDistance = Infinity;
+	for (let c = col - 1; c <= col + 1; c++) {
+		if (c < 1 || c > cols) continue;
+		const row = Math.round((y - g.originY - h / 2 - (c % 2 === 0 ? h / 2 : 0)) / h) + 1;
+		for (let r = row - 1; r <= row + 1; r++) {
+			if (r < 1 || r > rows) continue;
+			const [cx, cy] = hexCenter(g, c, r);
+			const distance = Math.hypot(x - cx, y - cy);
+			if (distance < bestDistance) {
+				bestDistance = distance;
+				best = [c, r];
+			}
+		}
+	}
+	// Inside a hex, the nearest centre is its own; beyond the corners, nothing.
+	return bestDistance <= g.radius ? best : undefined;
+}

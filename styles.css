@@ -1,1 +1,6 @@
 /* LonerRPG Spacer Sector styles */
+
+/* Sector and subsector maps open a menu when a hex is clicked. */
+.spacer-map-clickable {
+	cursor: pointer;
+}

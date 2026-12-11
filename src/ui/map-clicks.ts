@@ -1,0 +1,130 @@
+// Clicking a hex on a sector or subsector map embedded in a note opens a menu
+// of what can be done there: open its system, explore it, or add a system.
+import { Menu, TFile, type App, type Plugin } from "obsidian";
+import type { SpacerSettings } from "../settings";
+import { sectorHexNumber, subsectorHexLabel, type LocalHex } from "../model/coordinates";
+import { emptyHexesOf, explorationOf } from "../model/exploration";
+import { hexUnder, mapInfo } from "../render/map-hit";
+import { mapsFolderFor } from "../vault/maps";
+
+export interface HexActions {
+	exploreHex: (subsectorNote: TFile, at: LocalHex) => void;
+	discoverSystem: (subsectorNote: TFile, at: LocalHex) => void;
+	addSystem: (subsectorNote: TFile, at: LocalHex) => void;
+}
+
+const CLICKABLE = "spacer-map-clickable";
+
+/** The map file an embedded image shows, from the embed's link. */
+function embeddedFile(app: App, img: HTMLImageElement): TFile | undefined {
+	const link = img.closest(".internal-embed")?.getAttribute("src");
+	if (!link || !/\.svg(#.*)?$/i.test(link)) return undefined;
+	const target = link.replace(/#.*$/, "");
+	const source = app.workspace.getActiveFile()?.path ?? "";
+	const file = app.metadataCache.getFirstLinkpathDest(target, source);
+	// Sector and subsector maps only, by their fixed file names.
+	return file instanceof TFile && / (sector|subsector [A-P])$/.test(file.basename) ? file : undefined;
+}
+
+export function registerMapClicks(plugin: Plugin, settings: SpacerSettings, actions: HexActions): void {
+	const { app } = plugin;
+	const infoCache = new Map<string, { mtime: number; info: ReturnType<typeof mapInfo> }>();
+
+	const infoOf = async (file: TFile) => {
+		const cached = infoCache.get(file.path);
+		if (cached && cached.mtime === file.stat.mtime) return cached.info;
+		const info = mapInfo(await app.vault.cachedRead(file));
+		infoCache.set(file.path, { mtime: file.stat.mtime, info });
+		return info;
+	};
+
+	/** The sector note whose maps folder holds this map. */
+	const sectorNoteFor = (map: TFile, sector: string): TFile | undefined =>
+		app.vault.getMarkdownFiles().find((f) => {
+			if (f.basename !== sector || app.metadataCache.getFileCache(f)?.frontmatter?.spacer_type !== "sector") return false;
+			return mapsFolderFor(settings, f.parent?.path ?? "") === map.parent?.path;
+		});
+
+	/** Notes of the sector, found by spacer_id. */
+	const noteById = (root: string, type: string, id: string): TFile | undefined =>
+		app.vault.getMarkdownFiles().find((f) => {
+			if (!f.path.startsWith(`${root}/`)) return false;
+			const fm = app.metadataCache.getFileCache(f)?.frontmatter;
+			return fm?.spacer_type === type && String(fm?.spacer_id) === id;
+		});
+
+	const isMapImage = (target: EventTarget | null): target is HTMLImageElement => target instanceof HTMLImageElement && embeddedFile(app, target) !== undefined;
+
+	// A pointer over maps, so they look clickable.
+	plugin.registerDomEvent(document, "mouseover", (event) => {
+		if (isMapImage(event.target)) event.target.classList.add(CLICKABLE);
+	});
+
+	plugin.registerDomEvent(
+		document,
+		"click",
+		(event) => {
+			const img = event.target;
+			if (!(img instanceof HTMLImageElement)) return;
+			const map = embeddedFile(app, img);
+			if (!map) return;
+			void (async () => {
+				const info = await infoOf(map);
+				if (!info) return;
+				const sectorNote = sectorNoteFor(map, info.sector);
+				if (!sectorNote) return;
+
+				// From the click to the map's own units: the image shows the whole viewBox.
+				const rect = img.getBoundingClientRect();
+				const width = img.naturalWidth || rect.width;
+				const height = img.naturalHeight || rect.height;
+				const x = ((event.clientX - rect.left) * width) / rect.width;
+				const y = ((event.clientY - rect.top) * height) / rect.height;
+				const local = hexUnder(info.kind, x, y, info.subsector);
+				if (!local) return;
+				showMenu(event, sectorNote, local, info.kind === "sector");
+			})();
+			// Keep Obsidian from also treating the click as one on the embed.
+			event.preventDefault();
+			event.stopPropagation();
+		},
+		{ capture: true },
+	);
+
+	const showMenu = (event: MouseEvent, sectorNote: TFile, local: LocalHex, onSectorMap: boolean) => {
+		const root = sectorNote.parent?.path ?? "";
+		const hex = sectorHexNumber(local);
+		const system = noteById(root, "system", hex);
+		const subsectorNote = noteById(root, "subsector", local.subsector);
+		const sectorFm = app.metadataCache.getFileCache(sectorNote)?.frontmatter;
+		const exploration = explorationOf(sectorFm);
+		const empty = subsectorNote ? emptyHexesOf(app.metadataCache.getFileCache(subsectorNote)?.frontmatter) : [];
+		const unexplored = exploration !== undefined && !system && !empty.includes(hex);
+
+		const menu = new Menu();
+		menu.addItem((item) => item.setTitle(`Hex ${hex} (${subsectorHexLabel(local)})`).setIsLabel(true));
+		if (system) {
+			menu.addItem((item) =>
+				item
+					.setTitle(`Open ${system.basename}`)
+					.setIcon("sun")
+					.onClick(() => void app.workspace.getLeaf(false).openFile(system)),
+			);
+		} else if (subsectorNote) {
+			if (unexplored) menu.addItem((item) => item.setTitle("Explore hex").setIcon("compass").onClick(() => actions.exploreHex(subsectorNote, local)));
+			else if (exploration) menu.addItem((item) => item.setTitle("Explored: empty").setIsLabel(true));
+			menu.addItem((item) => item.setTitle("Discover system here").setIcon("telescope").onClick(() => actions.discoverSystem(subsectorNote, local)));
+			menu.addItem((item) => item.setTitle("Add system here").setIcon("sun").onClick(() => actions.addSystem(subsectorNote, local)));
+		}
+		if (subsectorNote && onSectorMap) {
+			menu.addSeparator();
+			menu.addItem((item) =>
+				item
+					.setTitle(`Open ${subsectorNote.basename}`)
+					.setIcon("hexagon")
+					.onClick(() => void app.workspace.getLeaf(false).openFile(subsectorNote)),
+			);
+		}
+		menu.showAtMouseEvent(event);
+	};
+}

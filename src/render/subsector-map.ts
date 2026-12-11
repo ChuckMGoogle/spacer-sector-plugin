@@ -10,8 +10,11 @@ const RADIUS = 48;
 const MARGIN = 20;
 const TITLE = 52;
 
+/** Where the subsector map draws its hexes, for finding the hex under a click. */
+export const SUBSECTOR_GEOMETRY: HexGeometry = { radius: RADIUS, originX: MARGIN, originY: MARGIN + TITLE };
+
 export function renderSubsectorMap(model: MapModel, subsector: string): string {
-	const g: HexGeometry = { radius: RADIUS, originX: MARGIN, originY: MARGIN + TITLE };
+	const g = SUBSECTOR_GEOMETRY;
 	const [gw, gh] = gridSize(RADIUS, 8, 10);
 	const width = gw + 2 * MARGIN;
 	const height = gh + 2 * MARGIN + TITLE;

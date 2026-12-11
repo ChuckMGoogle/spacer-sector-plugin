@@ -212,7 +212,7 @@ A sector doesn't have to be filled in at the start. **Generate new sector** asks
 
 **Import sector JSON** offers the first two for a new sector.
 
-To explore, open a subsector note and choose **Explore hex**, then pick one of the hexes not yet explored:
+To explore, click an unexplored hex on a subsector or sector map in a note and choose **Explore hex**. You can also run **Explore hex** from a subsector note and pick a hex from a list:
 
 - **In a revealed sector,** the plugin shows what the sector holds there. A system gets its notes, with any names and notes from the generator. An empty hex is recorded as empty, and notes the generator attached to it go into the subsector note's `## Location notes`.
 - **In a live sector,** the plugin rolls a d6 against the sector's `threshold`, as the generator does. A system is rolled on the generator's tables and gets `origin: discovered`. Otherwise the notice shows the roll, and the hex is recorded as empty.
@@ -238,6 +238,8 @@ Maps are SVG files in the sector's `Maps` folder, or in a shared folder if you s
 | World | When you ask for it | the world's surface; see below |
 
 Sector, subsector and system maps are redrawn from the notes whenever something they show changes, so **don't edit those map files by hand**: your changes would be lost.
+
+**Click a hex** on a sector or subsector map shown in a note to get a menu for that hex: open its system, or explore it, discover a system there or add one by hand. On the sector map, the menu also opens the hex's subsector.
 
 ### World maps
 

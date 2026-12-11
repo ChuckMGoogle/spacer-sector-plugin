@@ -91,7 +91,8 @@ export function subsectorOf(app: App, file: TFile): string | undefined {
 export const isSubsectorNote = (app: App, file: TFile | null): file is TFile => file !== null && subsectorOf(app, file) !== undefined;
 export const isSystemNote = (app: App, file: TFile | null): file is TFile => file !== null && spacerType(app, file) === "system";
 
-export function discoverSystem(app: App, settings: SpacerSettings, file: TFile): void {
+/** Discover system here: in the hex given (clicked on a map), or one picked from a list. */
+export function discoverSystem(app: App, settings: SpacerSettings, file: TFile, at?: LocalHex): void {
 	const subsector = subsectorOf(app, file);
 	const addition = additionFor(app, settings, file);
 	if (!subsector || !addition) return;
@@ -100,7 +101,7 @@ export function discoverSystem(app: App, settings: SpacerSettings, file: TFile):
 		new Notice("Every hex in this subsector already has a system.");
 		return;
 	}
-	new HexPickerModal(app, hexes, (hex) => {
+	const discover = (hex: LocalHex) => {
 		const system = generateSystem();
 		const added = planSystem(addition.add, file.path, hex, system, "discovered");
 		const ancestors = [ancestor(addition.add.sectorPath), ancestor(file.path, addition.add.sectorPath)];
@@ -109,10 +110,17 @@ export function discoverSystem(app: App, settings: SpacerSettings, file: TFile):
 			new Notice(`Discovered ${note.basename}: ${system.star.name}, ${system.orbits.length} orbits.`);
 			await redrawFor(app, settings, addition.context.sectorNote, sectorHexNumber(hex));
 		});
-	}).open();
+	};
+	if (at) {
+		if (hexes.some((h) => sectorHexNumber(h) === sectorHexNumber(at))) discover(at);
+		else new Notice(`${sectorHexNumber(at)} already has a system.`);
+		return;
+	}
+	new HexPickerModal(app, hexes, discover).open();
 }
 
-export function addSystem(app: App, settings: SpacerSettings, file: TFile): void {
+/** Add system: in the hex given (clicked on a map), or one chosen in the form. */
+export function addSystem(app: App, settings: SpacerSettings, file: TFile, at?: LocalHex): void {
 	const subsector = subsectorOf(app, file);
 	const addition = additionFor(app, settings, file);
 	if (!subsector || !addition) return;
@@ -121,7 +129,12 @@ export function addSystem(app: App, settings: SpacerSettings, file: TFile): void
 		new Notice("Every hex in this subsector already has a system.");
 		return;
 	}
-	new AddSystemModal(app, hexes, (form) => {
+	const choices = at ? hexes.filter((h) => sectorHexNumber(h) === sectorHexNumber(at)) : hexes;
+	if (choices.length === 0) {
+		new Notice(`${sectorHexNumber(at as LocalHex)} already has a system.`);
+		return;
+	}
+	new AddSystemModal(app, choices, (form) => {
 		const added = planSystem(addition.add, file.path, form.hex, customSystem(form.star, form.event), "custom", form.name);
 		const ancestors = [ancestor(addition.add.sectorPath), ancestor(file.path, addition.add.sectorPath)];
 		void create(app, added, ancestors, addition.basePath).then(async (note) => {

@@ -28,6 +28,7 @@ import { isRenaming } from "./vault/rename";
 import { ImportFileModal, SectorOptionsModal, choose } from "./ui/modals";
 import { countMapLinkUpdates, moveMaps, planMapMoves } from "./vault/move-maps";
 import { SpacerSettingTab } from "./ui/settings-tab";
+import { registerMapClicks } from "./ui/map-clicks";
 
 interface Action {
 	id: string;
@@ -74,6 +75,12 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 				menu.addItem((item) => item.setTitle(action.name).setIcon(action.icon).onClick(() => action.run(file)));
 			}
 			menu.showAtMouseEvent(event);
+		});
+
+		registerMapClicks(this, this.settings, {
+			exploreHex: (note, at) => exploreHex(this.app, this.settings, note, at),
+			discoverSystem: (note, at) => discoverSystem(this.app, this.settings, note, at),
+			addSystem: (note, at) => addSystem(this.app, this.settings, note, at),
 		});
 
 		this.app.workspace.onLayoutReady(() => {

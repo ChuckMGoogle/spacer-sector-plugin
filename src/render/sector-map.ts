@@ -10,8 +10,11 @@ const RADIUS = 14;
 const MARGIN = 20;
 const TITLE = 34;
 
+/** Where the sector map draws its hexes, for finding the hex under a click. */
+export const SECTOR_GEOMETRY: HexGeometry = { radius: RADIUS, originX: MARGIN, originY: MARGIN + TITLE };
+
 export function renderSectorMap(model: MapModel): string {
-	const g: HexGeometry = { radius: RADIUS, originX: MARGIN, originY: MARGIN + TITLE };
+	const g = SECTOR_GEOMETRY;
 	const [gw, gh] = gridSize(RADIUS, SECTOR_WIDTH, SECTOR_HEIGHT);
 	const width = gw + 2 * MARGIN;
 	const height = gh + 2 * MARGIN + TITLE;
