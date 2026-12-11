@@ -34,7 +34,9 @@ export function isWorldNote(app: App, file: TFile | null): file is TFile {
 /** The world map file of an orbit note, if it has been drawn. */
 export function existingWorldMap(app: App, settings: SpacerSettings, sectorNote: TFile, file: TFile): TFile | undefined {
 	const record = recordOf(app, file);
-	if (!record || !isMappedWorld(record)) return undefined;
+	// Any orbit's map counts, even after its kind was edited to one without
+	// maps, so Regenerate map can explain the problem.
+	if (!record || record.spacerType !== "orbit") return undefined;
 	const map = app.vault.getAbstractFileByPath(normalizePath(worldMapPath(sectorNote.basename, mapsFolder(settings, sectorNote), record.spacerId)));
 	return map instanceof TFile ? map : undefined;
 }
@@ -47,7 +49,13 @@ export async function drawWorldMap(app: App, settings: SpacerSettings, sectorNot
 	const record = recordOf(app, file);
 	if (!record) return false;
 	const map = worldMapFile(sectorNote.basename, sectorSeed(app, sectorNote), mapsFolder(settings, sectorNote), record);
-	if (!map) return false;
+	if (!map) {
+		if (!replace) return false;
+		const kind = record.frontmatter.kind;
+		throw new Error(
+			`${file.basename} has kind "${String(kind ?? "")}". World maps are drawn for kind rocky or habitable; a habitable world's type, such as Frozen, goes in world_type.`,
+		);
+	}
 	const path = normalizePath(map.path);
 	if (!replace && app.vault.getAbstractFileByPath(path)) return false;
 	await writeMapFiles(app, [map]);
