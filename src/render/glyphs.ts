@@ -30,9 +30,10 @@ export function starGlyph(kind: string, cx: number, cy: number, r: number): stri
 			return rays + el("circle", { cx, cy, r: r * 0.45, fill: STAR_COLOURS.neutron });
 		}
 		case "black":
+			// A dark core with a bright rim inside a tilted accretion disc.
 			return (
-				el("ellipse", { cx, cy, rx: r * 1.15, ry: r * 0.4, fill: "none", stroke: "#f08a3a", "stroke-width": r * 0.18 }) +
-				el("circle", { cx, cy, r: r * 0.6, fill: STAR_COLOURS.black, stroke: "#5a3a2a", "stroke-width": r * 0.08 })
+				el("ellipse", { cx, cy, rx: r * 1.25, ry: r * 0.55, fill: "none", stroke: "#f08a3a", "stroke-width": r * 0.26, transform: `rotate(-20 ${cx} ${cy})` }) +
+				el("circle", { cx, cy, r: r * 0.62, fill: STAR_COLOURS.black, stroke: "#ffb070", "stroke-width": r * 0.16 })
 			);
 		default:
 			return el("circle", { cx, cy, r, fill: STAR_COLOURS[kind] ?? "#cccccc" });

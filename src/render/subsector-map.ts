@@ -6,7 +6,7 @@ import { starGlyph } from "./glyphs";
 import type { MapModel } from "./model";
 import { PALETTE, document, el, points, text } from "./svg";
 
-const RADIUS = 38;
+const RADIUS = 48;
 const MARGIN = 20;
 const TITLE = 52;
 
@@ -28,14 +28,14 @@ export function renderSubsectorMap(model: MapModel, subsector: string): string {
 			const system = systems.get(hex);
 			const parts = [
 				el("polygon", { points: points(hexCorners(g, x, y)), fill: PALETTE.hexFill, stroke: PALETTE.hexStroke, "stroke-width": 1 }),
-				text(hex, { x: cx, y: cy - h * 0.3, "text-anchor": "middle", "font-size": 9, fill: PALETTE.dimText }),
+				text(hex, { x: cx, y: cy - h * 0.29, "text-anchor": "middle", "font-size": 11, fill: PALETTE.dimText }),
 			];
 			if (system) {
-				parts.push(starGlyph(system.starKind, cx, cy - 1, RADIUS * 0.2));
+				parts.push(starGlyph(system.starKind, cx, cy - 2, RADIUS * 0.19));
 				if (system.name) {
-					parts.push(text(system.name, { id: `label-${hex}`, x: cx, y: cy + h * 0.24, "text-anchor": "middle", "font-size": system.name.length > 14 ? 8 : 9.5, fill: PALETTE.text }));
+					parts.push(text(system.name, { id: `label-${hex}`, x: cx, y: cy + h * 0.24, "text-anchor": "middle", "font-size": system.name.length > 14 ? 10 : 12, fill: PALETTE.text }));
 				}
-				parts.push(text(`${system.orbits.length} worlds`, { x: cx, y: cy + h * 0.38, "text-anchor": "middle", "font-size": 7.5, fill: PALETTE.dimText }));
+				parts.push(text(`${system.orbits.length} worlds`, { x: cx, y: cy + h * 0.4, "text-anchor": "middle", "font-size": 9.5, fill: PALETTE.dimText }));
 			}
 			cells.push(
 				el(
@@ -54,8 +54,8 @@ export function renderSubsectorMap(model: MapModel, subsector: string): string {
 
 	const title = info?.label ?? `Subsector ${subsector}`;
 	const body = [
-		text(title, { id: `label-subsector-${subsector}`, x: MARGIN, y: MARGIN + 20, "font-size": 20, "font-weight": "bold", fill: PALETTE.text }),
-		text(`Subsector ${subsector} of sector ${model.sector}`, { x: MARGIN, y: MARGIN + 40, "font-size": 12, fill: PALETTE.dimText }),
+		text(title, { id: `label-subsector-${subsector}`, x: MARGIN, y: MARGIN + 20, "font-size": 22, "font-weight": "bold", fill: PALETTE.text }),
+		text(`Subsector ${subsector} of sector ${model.sector}`, { x: MARGIN, y: MARGIN + 40, "font-size": 13, fill: PALETTE.dimText }),
 		el("g", { id: "hexes" }, cells.join("")),
 	].join("\n");
 	return document(width, height, title, body, { "data-map": "subsector", "data-sector": model.sector, "data-subsector": subsector });
