@@ -1,0 +1,14 @@
+# Dependencies
+node_modules/
+
+# Build output (main.js is attached to GitHub releases, not committed)
+main.js
+*.map
+
+# Obsidian plugin settings saved while testing in a vault
+data.json
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store

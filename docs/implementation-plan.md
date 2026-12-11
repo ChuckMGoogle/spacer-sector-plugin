@@ -1,0 +1,273 @@
+# LonerRPG Spacer — Obsidian Plugin Implementation Plan
+
+Status: draft, revised 2026-12-10. Supersedes the "converter" framing in [concept.md](concept.md); the goals there still apply.
+
+## 1. What we are building
+
+An Obsidian plugin for running a LonerRPG Spacer sector inside a vault:
+
+- **Generate** a new sector, using the same tables and dice as the web generator.
+- **Import** a sector JSON saved by the web generator (`format: "loner-spacer-sector"`, `version: 1`). This is one way only.
+- **Grow the sector during play:** discovered systems, extra orbits and hand-made content.
+- **Draw maps** of sectors, subsectors, systems and worlds as SVG files.
+- **Query** the sector with Obsidian Bases.
+
+The plugin and the web generator are separate tools that share their dice tables. The plugin does not export back to the generator's JSON format. That may come later as a best-effort feature (see §14).
+
+Why a plugin: browsers cannot write folder trees. An Obsidian plugin has vault access, costs nothing to publish and needs no code signing. Renames made through Obsidian keep links intact. It also runs on mobile as long as all file access goes through the vault API.
+
+## 2. Core rules
+
+1. **The vault is the source of truth.** After a sector is generated or imported, the plugin never overwrites the content of a note. It only creates notes, renames them on request, and changes the specific properties and map labels described below.
+2. **Maps are deterministic.** Every random map comes from a seed derived from `sector_seed` and the item's `spacer_id`, so drawing a map again gives the same result. The map is drawn from the note's current properties, so an edited `size` or `world_type` shows up the next time the map is drawn.
+3. **Maps are drawn on request.** The sector, subsector and system maps are created along with the sector. World, gas giant and belt maps are drawn the first time you ask for one, or all at once with **Generate all maps**. An existing map is replaced only through an explicit command with confirmation.
+4. **Emergent play comes first.** Anything can be added during play, whether rolled on the generator tables or made by hand. Nothing in the vault has to fit the generator's file format.
+
+## 3. Source data and code reuse
+
+Web generator: sibling repo `LonerSpacerSystemGenerator`, file `js/generator.js`.
+
+- 16 subsectors A–P in a 4×4 grid (A–D on the top row). Each is 8×10 hexes, with local coordinates `0101`–`0810`.
+- Each location has a `systemRoll` (d6). A system exists when the roll is ≥ `sectorThreshold`.
+- System rolls:
+  - star (d6)
+  - `orbitDice` (2d6), which sets the number of orbits
+  - one d6 per orbit for its kind: rocky, gas, habitable, belt or derelict
+  - event (d6)
+  - a habitable orbit also rolls planet type, civilization and feature
+- Editable text in the export: `subsector.name`, `system.name`, `orbit.customName`, `location.notes` and `orbit.notes`. There is no sector name field.
+
+**Reuse:** `generator.js` is a CommonJS module. The plugin keeps a copy at `src/vendor/generator.js` and uses `generateSector`, `generateSystem` and the tables directly. A test reports when the copy differs from the generator repo. Updating the copy is a deliberate choice, since the two tools may evolve separately.
+
+**Sector-wide hex number:** `col = index % 4`, `row = floor(index / 4)`, `X = x + 8·col`, `Y = y + 10·row`, written `XXYY`. For example, subsector B local `0503` becomes `1303`. Notes use the sector-wide number. The generator's local form (`B 0503`) is kept as a property for cross-reference.
+
+## 4. Vault layout
+
+The layout is organized by type rather than by hierarchy. Links, properties and Bases express the hierarchy, so each sector uses five folders however large it grows, and renames never move folders.
+
+```
+<Sectors folder>/Alpha/
+  Alpha.md                  sector note
+  Alpha.base                Bases views (Systems, Worlds, Unnamed, ...)
+  Subsectors/
+    Alpha Subsector A.md    (16)
+  Systems/
+    Alpha 1303.md           (one per system)
+  Orbits/
+    Alpha 1303 Orbit 3.md   (one per orbit; moons too, later)
+  Maps/
+    Alpha sector.svg
+    Alpha subsector A.svg
+    Alpha system 1303.svg
+    Alpha world 1303-3.svg  (drawn on request)
+```
+
+Settings, with defaults in brackets:
+- Sectors folder [`Sectors`]
+- Maps location: inside each sector [default], or a shared folder such as `09 - Assets/Maps`
+- `.base` file location: inside each sector [default], or a shared folder such as `10 - Bases`
+- Import folder, used as the starting point of the file picker
+
+### Naming
+
+| Item | Placeholder note name | Named |
+|---|---|---|
+| Sector | `Alpha` (required at creation) | — |
+| Subsector | `Alpha Subsector A` | `Sword Worlds` |
+| System | `Alpha 1303` | `Kestrel` |
+| Orbit | `Alpha 1303 Orbit 3` | `Haven` |
+| Moon (later) | `Alpha 1303 Orbit 3 Moon 1` | `Selene` |
+
+- Placeholders include the sector name, so they are unique across a vault that holds several sectors.
+- An item is **named** when its note's file name differs from its placeholder. Bases can find unnamed items by comparing the two.
+- **Renaming means renaming one note,** whether in Obsidian or with the plugin's **Rename** command. Obsidian updates the links. When a system is named, its unnamed orbits' placeholders follow (`Kestrel Orbit 4`), and the plugin renames those notes with `fileManager.renameFile()`.
+- File names are sanitized for characters not allowed in them (`/ \ : * ? " < > |` and a leading dot). The original name goes into `aliases`.
+- **Map files are named by fixed identifiers** (`<sector> <kind> <id>.svg`) and never change when items are named. Only the **Rename sector** command renames them, along with every remaining placeholder.
+- After a rename, the plugin updates the name labels in the affected maps rather than redrawing them. That means the item's own map plus its parents' maps; for example, naming a system updates its system, subsector and sector maps. Each label is a `<text>` element with a stable `id`.
+
+## 5. Front matter
+
+Properties are flat and consistently typed, because Bases and the Properties panel work best that way. Links are used where grouping is useful.
+
+Common to every note: `spacer_type`, `spacer_id`, `sector` (link), `origin`, `aliases`.
+
+- `spacer_type`: `sector | subsector | system | orbit | moon`
+- `origin`: `generated | imported | discovered | custom`
+- `spacer_id`: sector `S`, subsector `A`, system `1303`, orbit `1303-3`, moon `1303-3-m1`. These are unique within a sector, and they never change.
+
+| Note | Extra properties |
+|---|---|
+| sector | `sector_seed`, `threshold` |
+| subsector | `subsector` (A–P) |
+| system | `subsector` (link), `hex`, `subsector_hex` (`B 0503`), `star`, `star_kind`, `event`, `orbit_count` |
+| orbit | `system` (link), `hex`, `orbit`, `kind` (`rocky \| gas \| habitable \| belt \| derelict`), `map` (link, once drawn) |
+| habitable orbit | `world_type`, `civilization`, `feature` |
+| mapped body | `size`, `diameter_km`, `hexes_per_edge`, `hex_km` |
+
+All values are ordinary editable properties. Changing `kind` or `world_type` during play is allowed, and it applies the next time the map is drawn.
+
+## 6. Note content
+
+Every generated note has:
+- a generated summary
+- its map embed (full vault path)
+- navigation: up-links, plus a list of its children
+- a final `## Notes` section that belongs to the user
+
+Children lists use an embedded Bases view filtered to the current note (e.g. "systems whose `subsector` is this note"), if Bases supports filtering on the embedding note. This is to be checked at the start of phase 1. If it doesn't, the plugin writes a plain list of links when it creates the note, and adds to that list when it creates new children.
+
+Generated links and embeds use full vault paths, so items with the same name never resolve to the wrong file.
+
+## 7. Commands
+
+| Command | Phase |
+|---|---|
+| Generate new sector (asks for name, threshold) | 1 |
+| Import sector JSON | 1 |
+| Rename (current note; cascades to placeholders and map labels) | 1 |
+| Discover system here (empty hex: rolls on the generator tables) | 1 |
+| Add system / Add orbit (by hand, values chosen in a form) | 1 |
+| Generate map (current note) | 1 |
+| Regenerate map (current note, asks to confirm) | 1 |
+| Generate all maps (sector) | 1 |
+| Rename sector | 1 |
+| Add moon / map moons | 3 |
+
+### Import
+
+- **New sector:** asks for the sector name (the generator's JSON has none). Creates notes from the JSON with `origin: imported`. Names and notes become note names and `## Notes` text.
+  - Notes attached to empty hexes go into the subsector note under `## Location notes`.
+- **Into an existing sector:** fill gaps only. A name from the JSON is applied only where the vault still has a placeholder, and notes only where `## Notes` is empty.
+  - Anything else that differs is listed in a report note (`Import report YYYY-MM-DD.md`) and left unchanged.
+  - If the dice show it is a different sector, the import is refused.
+
+## 8. Emergent play
+
+- **Discovered systems:** run **Discover system here** on a subsector note and choose an empty hex. The plugin rolls `generateSystem` and creates the system and orbit notes with `origin: discovered`. Its map seed is fixed, like any other system's.
+- **Hand-made content:** **Add system** and **Add orbit** take values from a form and mark the notes `origin: custom`.
+- **Changed facts:** editing a property is all it takes. Map labels and drawings follow the next time they are refreshed.
+- The sector, subsector and system maps are updated to show added systems and orbits.
+
+## 9. SVG maps
+
+General rules, so a zoom-and-pan map plugin can use the maps later:
+
+- Self-contained files: no external fonts or images, a fixed `viewBox`, and a size in pixels.
+- Every hex is an element with a stable `id` (`hex-1303`, `world-hex-f07-012`) and `data-*` attributes holding its terrain, coordinates and so on.
+- Labels are real `<text>` elements. Name labels have stable IDs (`label-1303`).
+
+| Map | Created | Content |
+|---|---|---|
+| Sector | With the sector | 32×40 hex grid, subsector boundaries and labels, system markers coloured by star kind, names where set |
+| Subsector | With the sector | 8×10 grid, hex numbers, star glyph, system name or hex, world count |
+| System | With the sector | Linear orbit strip: star on the left, one slot per orbit with a glyph for each kind, orbit number and name |
+| World | On request | See §10 |
+| Gas giant | On request (phase 2) | Banded disc, colours seeded |
+| Belt | On request (phase 2) | Schematic arc of fragments |
+| Derelict | On request (phase 3) | Procedurally generated station silhouette |
+
+## 10. World map generator (habitable, rocky, later moons)
+
+**Size.** The generator has no size, so the plugin rolls one (seeded) when it creates the note and stores it in front matter. Proposed starting ranges, to be tuned:
+- rocky: 1–7
+- habitable: 4–9
+- moon: 1–4
+
+`diameter_km = size × 1600`.
+
+**Grid.** An icosahedron unfolded the Traveller way: 20 triangles laid out as in `Assets/Sample-World-Map.jpg`.
+- `hexes_per_edge n = max(2, size)`
+- total hexes ≈ `20·n²`
+- `hex_km = π·diameter / (5n)`, about 1,000 km at any size
+
+The hex count grows with surface area.
+
+**Terrain.** Generated on the sphere, not on the flat layout:
+1. Map each hex centre on the unfolded triangle to its 3D point on the unit sphere.
+2. Sample seeded 3D simplex noise there for elevation, and a second noise field for moisture. Hexes that meet across the cut edges of the layout then line up automatically.
+3. Set sea level at the percentile that gives the world type's water fraction.
+4. Temperature comes from latitude and elevation, which produces ice caps and tundra.
+5. Assign biomes from elevation, moisture and temperature, using the world type's palette.
+
+| World type | Water | Character |
+|---|---|---|
+| Terrestrial | 50–70% | Full biome range |
+| Oceanic | 85–97% | Island chains |
+| Arid | 0–20% | Desert, rock and salt flats |
+| Frozen | 0–30% (ice-covered) | Ice sheets and tundra |
+| Jungle | 30–60% | Jungle-dominated |
+| Exotic | 20–60% | Alternate palette: crystal, toxic, volcanic |
+| Rocky (barren) | 0% | Plains, craters, mountains, rifts |
+
+| Feature | Effect |
+|---|---|
+| Massive Mountain Ranges | Raises the mountain share; uses ridged noise |
+| Abundant Water Sources | +15% water, plus lakes |
+| Extensive Cave Networks | Marks cave hexes |
+| Vibrant Alien Flora | Swaps the forest palette |
+| Harsh Weather Conditions | Storm-belt overlay |
+| Floating Cities or Habitats | City markers over water or air |
+
+**Rendering.**
+- Hexes are flat-filled polygons clipped to their triangle, with triangle outlines drawn on top.
+- The title block shows the name or placeholder, world type, size, diameter and hex scale.
+- A legend lists only the terrain types that appear on the map.
+
+**Library.** `simplex-noise` (MIT), plus a small seeded random number generator (e.g. mulberry32 seeded from a hash of `sector_seed` and `spacer_id`).
+
+## 11. Bases
+
+One `.base` file per sector, with these views:
+
+- **Systems:** hex, name, star, event, orbit count, origin
+- **Worlds:** system, orbit, kind, world type, civilization, feature, size
+- **Unnamed:** items still on their placeholder name
+- **Discoveries:** `origin` is `discovered` or `custom`
+
+Users can copy and edit them. This requires an Obsidian version with the Bases core plugin, and `minAppVersion` in `manifest.json` is set to match.
+
+## 12. Project structure and tooling
+
+- Plugin ID `loner-spacer-sector`, display name "LonerRPG Spacer Sector". The repo is `spacer-sector-plugin`. The ID is permanent once the plugin is in the community directory.
+- TypeScript and esbuild, starting from the official Obsidian sample plugin template.
+- `isDesktopOnly: false`. All file access goes through `app.vault` and `app.fileManager`, with no Node `fs`.
+- Source layout:
+  - `src/model`: types, coordinates, IDs, naming
+  - `src/vendor/generator.js`
+  - `src/vault`: layout planning, note writer, renames, import
+  - `src/render`: one module per map type
+  - `src/worldgen`: sphere, icosahedron, noise, biomes
+  - `src/commands`
+- Tests use Vitest:
+  - Pure logic (coordinates, naming, layout planning, import mapping, world generation) is tested without Obsidian.
+  - SVG snapshot tests use fixed seeds.
+  - An import test turns `docs/loner-spacer-sector.json` into a simulated vault and checks every system, orbit, name and note.
+- Hosting: the primary repo is on a private Gitea server. GitHub is a push mirror set up in Gitea, used only for distribution.
+- Distribution:
+  - GitHub releases (`main.js`, `manifest.json`, `styles.css`) for the community plugin directory. Push mirrors don't copy releases, so a GitHub Actions workflow builds and publishes a release when a version tag arrives. The workflow is guarded so that it runs only on github.com and not under Gitea Actions.
+  - the same files as a zip on the Cloudflare site, as a backup
+  - BRAT for early testers before the directory review
+
+## 13. Phases
+
+1. **Foundation**
+   - Vendored generator and data model
+   - Generate and import
+   - Layout, naming and renames
+   - Notes and properties, plus the Bases file
+   - Discover system, Add system and Add orbit
+   - Sector, subsector and system maps
+   - World maps on request (habitable and rocky)
+2. **More bodies:** gas giant and belt maps, and tuning of terrain palettes and size ranges.
+3. **Extras:**
+   - moons
+   - derelict silhouettes
+   - note templates from the user's templates folder
+   - support for an existing zoom-and-pan map plugin (choose the plugin, then emit whatever it needs for markers and coordinates)
+
+## 14. Open questions
+
+- Final ranges for size and water fraction, after seeing the first maps.
+- Can an embedded Bases view filter on the note it is embedded in? (Checked at the start of phase 1.)
+- Which zoom-and-pan map plugin to target in phase 3.
+- Whether to add a best-effort export to the web generator later.
