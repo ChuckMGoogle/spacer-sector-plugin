@@ -140,29 +140,37 @@ export function createRenameListener(app: App): (file: unknown, oldPath: string)
 		}
 		const items = queue.splice(0);
 		for (const { file, oldPath } of items) {
-			const type = spacerType(app, file);
-			if (!type) continue;
-			const context = readSectorContext(app, file);
-			if (!context) continue;
-			const prior = [{ file, oldPath }];
-			const oldBasename = oldPath.slice(oldPath.lastIndexOf("/") + 1).replace(/\.md$/, "");
-			if (type === "system" && oldBasename !== file.basename) {
-				const note = context.notes.find((n) => n.path === file.path);
-				const plan = note ? planOrbitsFollow(note, oldBasename, context.notes) : undefined;
-				if (plan && !("error" in plan) && plan.renames.length > 0) {
-					const steps = toSteps(app, plan.renames);
-					if (await confirmLinkUpdates(app, countLinkUpdates(app, steps, context.root))) {
-						await renameAll(app, steps, { scopeBefore: context.root, prior });
-						showWarnings(plan.warnings);
-						continue;
-					}
+			try {
+				await follow(file, oldPath);
+			} catch (error) {
+				new Notice(`Couldn't update notes after renaming ${file.basename}: ${error instanceof Error ? error.message : String(error)}`, 10000);
+			}
+		}
+	};
+
+	const follow = async (file: TFile, oldPath: string) => {
+		const type = spacerType(app, file);
+		if (!type) return;
+		const context = readSectorContext(app, file);
+		if (!context) return;
+		const prior = [{ file, oldPath }];
+		const oldBasename = oldPath.slice(oldPath.lastIndexOf("/") + 1).replace(/\.md$/, "");
+		if (type === "system" && oldBasename !== file.basename) {
+			const note = context.notes.find((n) => n.path === file.path);
+			const plan = note ? planOrbitsFollow(note, oldBasename, context.notes, context.sectorNote.basename) : undefined;
+			if (plan && !("error" in plan) && plan.renames.length > 0) {
+				const steps = toSteps(app, plan.renames);
+				if (await confirmLinkUpdates(app, countLinkUpdates(app, steps, context.root))) {
+					await renameAll(app, steps, { scopeBefore: context.root, prior });
+					showWarnings(plan.warnings);
+					return;
 				}
 			}
-			if (type === "sector" && oldBasename !== file.basename) {
-				new Notice("To rename a sector, use the Rename sector command: it also renames its folder and placeholder names.", 10000);
-			}
-			await renameAll(app, [], { scopeBefore: context.root, prior });
 		}
+		if (type === "sector" && oldBasename !== file.basename) {
+			new Notice("To rename a sector, use the Rename sector command: it also renames its folder and placeholder names.", 10000);
+		}
+		await renameAll(app, [], { scopeBefore: context.root, prior });
 	};
 
 	return (file, oldPath) => {

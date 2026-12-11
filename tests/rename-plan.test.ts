@@ -79,13 +79,24 @@ describe("planItemRename", () => {
 	});
 });
 
+describe("repairing orbits left behind", () => {
+	it("renaming a system to its current name moves orbits still under its original placeholder", () => {
+		const notes = sector();
+		const system = find(notes, "0501");
+		system.basename = "Draco";
+		system.path = `${R}/Systems/Draco.md`;
+		const plan = planItemRename(system, "Draco", notes, "Alpha");
+		expect("renames" in plan && plan.renames.map((r) => r.to)).toEqual([`${R}/Orbits/Draco Orbit 1.md`, `${R}/Orbits/Draco Orbit 3.md`]);
+	});
+});
+
 describe("planOrbitsFollow", () => {
 	it("moves unnamed orbits to a system's new name", () => {
 		const notes = sector();
 		const system = find(notes, "0501");
 		system.basename = "Kestrel";
 		system.path = `${R}/Systems/Kestrel.md`;
-		const plan = planOrbitsFollow(system, "Alpha 0501", notes);
+		const plan = planOrbitsFollow(system, "Alpha 0501", notes, "Alpha");
 		expect("renames" in plan && plan.renames.map((r) => r.to)).toEqual([`${R}/Orbits/Kestrel Orbit 1.md`, `${R}/Orbits/Kestrel Orbit 3.md`]);
 	});
 });

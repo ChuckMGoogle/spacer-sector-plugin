@@ -70,15 +70,20 @@ export function placeholderOf(note: NoteInfo, notes: readonly NoteInfo[], sector
 	}
 }
 
-/** Orbits still on their placeholder under a system's old name, moved to its new one. */
-function orbitsFollowing(systemHex: string, oldSystemName: string, newSystemName: string, notes: readonly NoteInfo[]): FileRename[] {
-	if (oldSystemName === newSystemName) return [];
+/**
+ * Orbits still on a placeholder under one of the system's old names, moved to
+ * its new one. Old names include the system's original placeholder, which
+ * catches orbits left behind by an earlier rename.
+ */
+function orbitsFollowing(systemHex: string, oldSystemNames: readonly string[], newSystemName: string, notes: readonly NoteInfo[]): FileRename[] {
+	const olds = oldSystemNames.filter((n) => n !== newSystemName);
+	if (olds.length === 0) return [];
 	const renames: FileRename[] = [];
 	for (const note of notes) {
 		if (note.spacerType !== "orbit") continue;
 		const id = parseSpacerId(note.spacerId);
 		if (id.type !== "orbit" || id.hex !== systemHex) continue;
-		if (note.basename !== orbitPlaceholder(oldSystemName, id.orbit)) continue;
+		if (!olds.some((old) => note.basename === orbitPlaceholder(old, id.orbit))) continue;
 		renames.push({ from: note.path, to: joinPath(folderOf(note.path), `${orbitPlaceholder(newSystemName, id.orbit)}.md`) });
 	}
 	return renames;
@@ -110,20 +115,25 @@ export function planItemRename(note: NoteInfo, wanted: string, notes: readonly N
 	const clean = sanitizeName(typed);
 	if (typed && !clean) return { error: `"${typed}" has no characters usable in a note name.` };
 	const basename = clean || placeholder;
-	if (basename === note.basename) return { renames: [], warnings: [] };
-	const first: FileRename = {
-		from: note.path,
-		to: joinPath(folderOf(note.path), `${basename}.md`),
-		...(clean && clean !== typed ? { alias: typed } : {}),
-	};
-	const renames = [first];
-	if (note.spacerType === "system") renames.push(...orbitsFollowing(note.spacerId, note.basename, basename, notes));
+	const renames: FileRename[] = [];
+	if (basename !== note.basename) {
+		renames.push({
+			from: note.path,
+			to: joinPath(folderOf(note.path), `${basename}.md`),
+			...(clean && clean !== typed ? { alias: typed } : {}),
+		});
+	}
+	if (note.spacerType === "system") {
+		renames.push(...orbitsFollowing(note.spacerId, [note.basename, systemPlaceholder(sector, note.spacerId)], basename, notes));
+	}
+	if (renames.length === 0) return { renames: [], warnings: [] };
 	return checked(renames, notes.map((n) => n.path), []);
 }
 
 /** After the user renamed a system note: its unnamed orbits follow. */
-export function planOrbitsFollow(system: NoteInfo, oldBasename: string, notes: readonly NoteInfo[]): RenamePlan {
-	return checked(orbitsFollowing(system.spacerId, oldBasename, system.basename, notes), notes.map((n) => n.path), []);
+export function planOrbitsFollow(system: NoteInfo, oldBasename: string, notes: readonly NoteInfo[], sector: string): RenamePlan {
+	const olds = [oldBasename, systemPlaceholder(sector, system.spacerId)];
+	return checked(orbitsFollowing(system.spacerId, olds, system.basename, notes), notes.map((n) => n.path), []);
 }
 
 export interface SectorRenameInput {
