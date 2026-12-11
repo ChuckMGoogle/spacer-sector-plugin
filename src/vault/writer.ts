@@ -3,6 +3,9 @@
 // overwrites anything.
 import { normalizePath, type App, type TFile } from "obsidian";
 import { renderBase } from "./base";
+import { buildModel } from "../render/model";
+import { ALL_MAPS, mapFiles } from "../render/targets";
+import { writeMapFiles } from "./maps";
 import type { PlannedNote, SectorPlan } from "./plan";
 import { indexPlan, renderNote } from "./render";
 
@@ -18,7 +21,7 @@ export interface WriteProgress {
 export function existingPaths(app: App, plan: SectorPlan): string[] {
 	const inVault = new Set(app.vault.getAllLoadedFiles().map((f) => f.path.toLowerCase()));
 	const root = plan.folders[0];
-	const paths = [...(root ? [root] : []), plan.basePath, ...plan.notes.map((n) => n.path)];
+	const paths = [...(root ? [root] : []), plan.basePath, ...plan.notes.map((n) => n.path), ...plan.mapPaths];
 	return paths.filter((p) => inVault.has(normalizePath(p).toLowerCase()));
 }
 
@@ -42,6 +45,12 @@ export async function writePlan(app: App, plan: SectorPlan, onProgress?: (p: Wri
 		await app.vault.create(normalizePath(note.path), renderNote(note, plan, byPath));
 		done++;
 		if (onProgress && (done % 50 === 0 || done === total)) onProgress({ done, total });
+	}
+
+	const firstMap = plan.mapPaths[0];
+	if (firstMap) {
+		const mapsFolder = firstMap.slice(0, firstMap.lastIndexOf("/"));
+		await writeMapFiles(app, mapFiles(buildModel(plan.sector, plan.notes), mapsFolder, ALL_MAPS));
 	}
 }
 

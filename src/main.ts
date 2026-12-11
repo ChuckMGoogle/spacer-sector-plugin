@@ -9,6 +9,9 @@ import { findSectorNote, readSector } from "./vault/reader";
 import type { SectorPlan } from "./vault/plan";
 import { planGeneratedSector, planImportedSector } from "./vault/sources";
 import { writePlan } from "./vault/writer";
+import { refreshMaps } from "./vault/maps";
+import { ALL_MAPS } from "./render/targets";
+import { generateAllMaps, generateMap, hasOwnMap } from "./commands/maps";
 import { addOrbit, addSystem, discoverSystem, isSubsectorNote, isSystemNote } from "./commands/additions";
 import { createRenameListener, renameCurrentNote, renameSector } from "./commands/rename";
 import { sectorNoteOf, spacerType } from "./commands/sector-notes";
@@ -21,7 +24,7 @@ interface Action {
 	name: string;
 	icon: string;
 	/** Menu items are grouped, with separators between groups. */
-	group: "sector" | "play" | "note";
+	group: "sector" | "play" | "maps" | "note";
 	isAvailable: (file: TFile | null) => boolean;
 	run: (file: TFile | null) => void;
 }
@@ -62,7 +65,7 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 		});
 
 		this.app.workspace.onLayoutReady(() => {
-			this.registerEvent(this.app.vault.on("rename", createRenameListener(this.app)));
+			this.registerEvent(this.app.vault.on("rename", createRenameListener(this.app, this.settings)));
 		});
 	}
 
@@ -112,6 +115,22 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 				group: "play",
 				isAvailable: (file) => isSystemNote(this.app, file),
 				run: (file) => file && addOrbit(this.app, this.settings, file),
+			},
+			{
+				id: "generate-map",
+				name: "Generate map",
+				icon: "map",
+				group: "maps",
+				isAvailable: (file) => hasOwnMap(this.app, file),
+				run: (file) => file && void generateMap(this.app, this.settings, file),
+			},
+			{
+				id: "generate-all-maps",
+				name: "Generate all maps",
+				icon: "map-plus",
+				group: "maps",
+				isAvailable: inSector,
+				run: (file) => file && void generateAllMaps(this.app, this.settings, file),
 			},
 			{
 				id: "rename",
@@ -183,6 +202,8 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 		const progress = new Notice(`Importing into sector ${sector.name}…`, 0);
 		try {
 			const report = await applyMerge(this.app, sector, plan, fileName);
+			progress.setMessage(`Redrawing maps of ${sector.name}…`);
+			await refreshMaps(this.app, this.settings, sector.sectorNote, ALL_MAPS);
 			new Notice(
 				`Imported into ${sector.name}: ${plan.applied.length} change${plan.applied.length === 1 ? "" : "s"}, ${plan.differences.length} difference${plan.differences.length === 1 ? "" : "s"} left unchanged. See the report.`,
 				10000,

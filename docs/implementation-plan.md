@@ -89,7 +89,7 @@ Settings, with defaults in brackets:
 - File names are sanitized: characters not allowed in file names (`/ \ : * ? " < > |`) and characters that break links (`# ^ [ ]`) become spaces, and leading dots and trailing dots or spaces are removed. The original name goes into `aliases`. A name with nothing usable left keeps its placeholder.
 - Renames go through `fileManager.renameFile()`, so Obsidian's own link setting applies. If Obsidian is set to ask about updating links and more than one note will be renamed, the plugin first offers to turn on automatic updates, so the user isn't asked once per note. The plugin then rewrites its own links inside the sector with the new name as display text, which Obsidian doesn't update.
 - **Map files are named by fixed identifiers** (`<sector> <kind> <id>.svg`) and never change when items are named. Only the **Rename sector** command renames them, along with every remaining placeholder.
-- After a rename, the plugin updates the name labels in the affected maps rather than redrawing them. That means the item's own map plus its parents' maps; for example, naming a system updates its system, subsector and sector maps. Each label is a `<text>` element with a stable `id`.
+- After a rename, the plugin redraws the maps that show the item: its own map plus its parents' maps; for example, naming a system redraws its system, subsector and sector maps. Sector, subsector and system maps have no randomness and aren't edited by hand, so redrawing is simpler than editing labels and can't drift. Labels still have stable IDs for map plugins.
 
 ## 5. Front matter
 
@@ -142,7 +142,7 @@ Generated links and embeds use full vault paths, so items with the same name nev
 | Discover system here (empty hex: rolls on the generator tables) | 1 |
 | Add system / Add orbit (by hand, values chosen in a form) | 1 |
 | Generate map (current note) | 1 |
-| Regenerate map (current note, asks to confirm) | 1 |
+| Regenerate map (world maps only, asks to confirm; other maps are simply redrawn) | 1 |
 | Generate all maps (sector) | 1 |
 | Rename sector | 1 |
 | Add moon / map moons | 3 |

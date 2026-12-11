@@ -19,6 +19,7 @@ import type { PlannedNote } from "../vault/plan";
 import { ancestor, createNotes } from "../vault/writer";
 import { AddOrbitModal, AddSystemModal, HexPickerModal } from "../ui/forms";
 import { readSectorContext, spacerType, type SectorContext } from "./sector-notes";
+import { redrawFor } from "./rename";
 
 interface Addition {
 	context: SectorContext;
@@ -103,8 +104,10 @@ export function discoverSystem(app: App, settings: SpacerSettings, file: TFile):
 		const system = generateSystem();
 		const added = planSystem(addition.add, file.path, hex, system, "discovered");
 		const ancestors = [ancestor(addition.add.sectorPath), ancestor(file.path, addition.add.sectorPath)];
-		void create(app, added, ancestors, addition.basePath).then((note) => {
-			if (note) new Notice(`Discovered ${note.basename}: ${system.star.name}, ${system.orbits.length} orbits.`);
+		void create(app, added, ancestors, addition.basePath).then(async (note) => {
+			if (!note) return;
+			new Notice(`Discovered ${note.basename}: ${system.star.name}, ${system.orbits.length} orbits.`);
+			await redrawFor(app, settings, addition.context.sectorNote, sectorHexNumber(hex));
 		});
 	}).open();
 }
@@ -121,7 +124,9 @@ export function addSystem(app: App, settings: SpacerSettings, file: TFile): void
 	new AddSystemModal(app, hexes, (form) => {
 		const added = planSystem(addition.add, file.path, form.hex, customSystem(form.star, form.event), "custom", form.name);
 		const ancestors = [ancestor(addition.add.sectorPath), ancestor(file.path, addition.add.sectorPath)];
-		void create(app, added, ancestors, addition.basePath);
+		void create(app, added, ancestors, addition.basePath).then(async (note) => {
+			if (note) await redrawFor(app, settings, addition.context.sectorNote, sectorHexNumber(form.hex));
+		});
 	}).open();
 }
 
@@ -149,6 +154,7 @@ export function addOrbit(app: App, settings: SpacerSettings, file: TFile): void 
 			await app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
 				frontmatter.orbit_count = used.length + 1;
 			});
+			await redrawFor(app, settings, addition.context.sectorNote, `${hex}-${form.number}`);
 		})();
 	}).open();
 }

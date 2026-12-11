@@ -7,6 +7,8 @@ import { countLinkUpdates, isRenaming, renameAll, type RenameStep } from "../vau
 import { planItemRename, planOrbitsFollow, planSectorRename, placeholderOf, type FileRename } from "../vault/rename-plan";
 import { confirmLinkUpdates } from "../ui/link-updates";
 import { NameModal } from "../ui/modals";
+import { ALL_MAPS, mapsShowing } from "../render/targets";
+import { refreshMaps } from "../vault/maps";
 import { readSectorContext, spacerType } from "./sector-notes";
 
 function fileAt(app: App, path: string): TFile {
@@ -23,6 +25,15 @@ function showWarnings(warnings: string[]): void {
 }
 
 /** Rename: asks for a new name for the current note. */
+/** Redraws the maps that show a note, after a change. Errors are reported, not thrown. */
+export async function redrawFor(app: App, settings: SpacerSettings, sectorNote: TFile, spacerId: string): Promise<void> {
+	try {
+		await refreshMaps(app, settings, sectorNote, mapsShowing(spacerId));
+	} catch (error) {
+		new Notice(`Couldn't redraw the maps: ${error instanceof Error ? error.message : String(error)}`, 10000);
+	}
+}
+
 export function renameCurrentNote(app: App, settings: SpacerSettings, file: TFile): void {
 	const type = spacerType(app, file);
 	if (type === "sector") {
@@ -54,6 +65,7 @@ export function renameCurrentNote(app: App, settings: SpacerSettings, file: TFil
 			if (plan.renames.length === 0) {
 				// Nothing to rename: still put links to the note back into full-path form.
 				await renameAll(app, [], { scopeBefore: context.root, prior: [{ file, oldPath: file.path }] });
+				await redrawFor(app, settings, context.sectorNote, note.spacerId);
 				return;
 			}
 			const steps = toSteps(app, plan.renames);
@@ -62,6 +74,7 @@ export function renameCurrentNote(app: App, settings: SpacerSettings, file: TFil
 			// so links to it are put back into full-path form too.
 			const renamesItself = plan.renames.some((r) => r.from === file.path);
 			await renameAll(app, steps, { scopeBefore: context.root, ...(renamesItself ? {} : { prior: [{ file, oldPath: file.path }] }) });
+			await redrawFor(app, settings, context.sectorNote, note.spacerId);
 			showWarnings(plan.warnings);
 			new Notice(plan.renames.length > 1 ? `Renamed ${plan.renames.length} notes.` : `Renamed to ${file.basename}.`);
 		},
@@ -125,6 +138,8 @@ export function renameSector(app: App, settings: SpacerSettings, file: TFile): v
 						text.replace(`file.inFolder(${JSON.stringify(root)})`, `file.inFolder(${JSON.stringify(plan.newRoot)})`),
 					);
 				}
+				progress.setMessage(`Redrawing maps of ${sectorNote.basename}…`);
+				await refreshMaps(app, settings, sectorNote, ALL_MAPS);
 				showWarnings(plan.warnings);
 				new Notice(`Sector renamed to ${sectorNote.basename}: ${plan.renames.length} files renamed.`);
 			} finally {
@@ -135,7 +150,7 @@ export function renameSector(app: App, settings: SpacerSettings, file: TFile): v
 }
 
 /** After the user renames a sector note in Obsidian: orbits follow systems, and links go back to full paths. */
-export function createRenameListener(app: App): (file: unknown, oldPath: string) => void {
+export function createRenameListener(app: App, settings: SpacerSettings): (file: unknown, oldPath: string) => void {
 	const queue: { file: TFile; oldPath: string }[] = [];
 	let timer: number | undefined;
 
@@ -170,6 +185,7 @@ export function createRenameListener(app: App): (file: unknown, oldPath: string)
 				if (await confirmLinkUpdates(app, countLinkUpdates(app, steps, context.root))) {
 					await renameAll(app, steps, { scopeBefore: context.root, prior });
 					showWarnings(plan.warnings);
+					await redrawFor(app, settings, context.sectorNote, note?.spacerId ?? "");
 					return;
 				}
 			}
@@ -178,6 +194,8 @@ export function createRenameListener(app: App): (file: unknown, oldPath: string)
 			new Notice("To rename a sector, use the Rename sector command: it also renames its folder and placeholder names.", 10000);
 		}
 		await renameAll(app, [], { scopeBefore: context.root, prior });
+		const spacerId = context.notes.find((n) => n.path === file.path)?.spacerId;
+		if (oldBasename !== file.basename && type !== "sector" && spacerId) await redrawFor(app, settings, context.sectorNote, spacerId);
 	};
 
 	return (file, oldPath) => {
