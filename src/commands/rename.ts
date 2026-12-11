@@ -37,7 +37,7 @@ export function renameCurrentNote(app: App, settings: SpacerSettings, file: TFil
 	}
 	const placeholder = placeholderOf(note, context.notes, context.sectorNote.basename);
 	new NameModal(app, {
-		title: `Rename ${note.basename}`,
+		title: `Rename ${note.spacerType} ${note.basename}`,
 		description: `Leave empty to go back to the placeholder name, ${placeholder ?? "its generated name"}.${
 			note.spacerType === "system" ? " Orbits still on their placeholder names follow the system's name." : ""
 		}`,
@@ -54,7 +54,10 @@ export function renameCurrentNote(app: App, settings: SpacerSettings, file: TFil
 			if (plan.renames.length === 0) return;
 			const steps = toSteps(app, plan.renames);
 			if (!(await confirmLinkUpdates(app, countLinkUpdates(app, steps, context.root)))) return;
-			await renameAll(app, steps, { scopeBefore: context.root });
+			// The note itself counts as renamed even when only its orbits move,
+			// so links to it are put back into full-path form too.
+			const renamesItself = plan.renames.some((r) => r.from === file.path);
+			await renameAll(app, steps, { scopeBefore: context.root, ...(renamesItself ? {} : { prior: [{ file, oldPath: file.path }] }) });
 			showWarnings(plan.warnings);
 			new Notice(plan.renames.length > 1 ? `Renamed ${plan.renames.length} notes.` : `Renamed to ${file.basename}.`);
 		},
