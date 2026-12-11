@@ -114,7 +114,11 @@ Every generated note has:
 - navigation: up-links, plus a list of its children
 - a final `## Notes` section that belongs to the user
 
-Children lists use an embedded Bases view filtered to the current note (e.g. "systems whose `subsector` is this note"), if Bases supports filtering on the embedding note. This is to be checked at the start of phase 1. If it doesn't, the plugin writes a plain list of links when it creates the note, and adds to that list when it creates new children.
+Children lists use an embedded Bases view filtered to the current note. In an embedded view, `this` is the note the view is embedded in (checked at the start of phase 1). The filter compares the child's parent property, as a file, with that note, for example `system.asFile() == this.file`:
+
+- Comparing files rather than link text still matches when a link uses a full vault path or display text.
+- `file.hasLink(this.file)` was rejected: it also matches children that merely mention the note.
+- A note never needs editing when children are added, and Obsidian keeps the parent links correct through renames.
 
 Generated links and embeds use full vault paths, so items with the same name never resolve to the wrong file.
 
@@ -268,6 +272,5 @@ Users can copy and edit them. This requires an Obsidian version with the Bases c
 ## 14. Open questions
 
 - Final ranges for size and water fraction, after seeing the first maps.
-- Can an embedded Bases view filter on the note it is embedded in? (Checked at the start of phase 1.)
 - Which zoom-and-pan map plugin to target in phase 3.
 - Whether to add a best-effort export to the web generator later.
