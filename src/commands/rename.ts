@@ -9,6 +9,7 @@ import { confirmLinkUpdates } from "../ui/link-updates";
 import { NameModal } from "../ui/modals";
 import { ALL_MAPS, mapsShowing } from "../render/targets";
 import { refreshMaps } from "../vault/maps";
+import { updateWorldTitles } from "../vault/world-maps";
 import { readSectorContext, spacerType } from "./sector-notes";
 
 function fileAt(app: App, path: string): TFile {
@@ -29,6 +30,7 @@ function showWarnings(warnings: string[]): void {
 export async function redrawFor(app: App, settings: SpacerSettings, sectorNote: TFile, spacerId: string): Promise<void> {
 	try {
 		await refreshMaps(app, settings, sectorNote, mapsShowing(spacerId));
+		await updateWorldTitles(app, settings, sectorNote);
 	} catch (error) {
 		new Notice(`Couldn't redraw the maps: ${error instanceof Error ? error.message : String(error)}`, 10000);
 	}
@@ -140,6 +142,7 @@ export function renameSector(app: App, settings: SpacerSettings, file: TFile): v
 				}
 				progress.setMessage(`Redrawing maps of ${sectorNote.basename}…`);
 				await refreshMaps(app, settings, sectorNote, ALL_MAPS);
+				await updateWorldTitles(app, settings, sectorNote);
 				showWarnings(plan.warnings);
 				new Notice(`Sector renamed to ${sectorNote.basename}: ${plan.renames.length} files renamed.`);
 			} finally {

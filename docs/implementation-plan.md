@@ -20,7 +20,7 @@ Why a plugin: browsers cannot write folder trees. An Obsidian plugin has vault a
 
 1. **The vault is the source of truth.** After a sector is generated or imported, the plugin never overwrites the content of a note. It only creates notes, renames them on request, and changes the specific properties and map labels described below.
 2. **Maps are deterministic.** Every random map comes from a seed derived from `sector_seed` and the item's `spacer_id`, so drawing a map again gives the same result. The map is drawn from the note's current properties, so an edited `size` or `world_type` shows up the next time the map is drawn.
-3. **Maps are drawn on request.** The sector, subsector and system maps are created along with the sector. World, gas giant and belt maps are drawn the first time you ask for one, or all at once with **Generate all maps**. An existing map is replaced only through an explicit command with confirmation.
+3. **Maps are drawn on request.** The sector, subsector and system maps are created along with the sector. World, gas giant and belt maps are drawn the first time you ask for one, or all at once with **Generate all maps**, which asks first when it would draw more than 20 world maps. Drawing a world map sets the orbit's `map` property and adds the map embed after its Up line. An existing map is replaced only through an explicit command with confirmation. Renaming a world changes only the title on its map.
 4. **Emergent play comes first.** Anything can be added during play, whether rolled on the generator tables or made by hand. Nothing in the vault has to fit the generator's file format.
 
 ## 3. Source data and code reuse
@@ -143,7 +143,7 @@ Generated links and embeds use full vault paths, so items with the same name nev
 | Add system / Add orbit (by hand, values chosen in a form) | 1 |
 | Generate map (current note) | 1 |
 | Regenerate map (world maps only, asks to confirm; other maps are simply redrawn) | 1 |
-| Generate all maps (sector) | 1 |
+| Generate all maps (sector; draws world maps not drawn yet) | 1 |
 | Rename sector | 1 |
 | Add moon / map moons | 3 |
 
@@ -191,7 +191,7 @@ General rules, so a zoom-and-pan map plugin can use the maps later:
 
 **Grid.** An icosahedron unfolded the Traveller way: 20 triangles laid out as in `Assets/Sample-World-Map.jpg`.
 - `hexes_per_edge n = max(2, size)`
-- total hexes ≈ `20·n²`
+- hex centres form one triangular lattice over the layout, with a hex at every vertex of every face: `10n² + 2` distinct hexes, of which the 12 at the solid's vertices are pentagons
 - `hex_km = π·diameter / (5n)`, about 1,000 km at any size
 
 The hex count grows with surface area.
@@ -223,7 +223,8 @@ The hex count grows with surface area.
 | Floating Cities or Habitats | City markers over water or air |
 
 **Rendering.**
-- Hexes are flat-filled polygons clipped to their triangle, with triangle outlines drawn on top.
+- Hexes are flat-filled, clipped to their triangle, with triangle outlines drawn on top. A hex on a shared edge is drawn by both faces from the same point on the sphere, so it matches across the cut.
+- Each hex reuses one shared shape and takes its fill from its `data-terrain`, which keeps a file to about 30–100 KB.
 - The title block shows the name or placeholder, world type, size, diameter and hex scale.
 - A legend lists only the terrain types that appear on the map.
 

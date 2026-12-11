@@ -62,3 +62,20 @@ export function parseLocationNotes(sectionText: string): Map<string, string> {
 export function locationNoteLine(hex: string, subsectorHex: string, text: string): string {
 	return `- **${hex}** (${subsectorHex}): ${text.replace(/\s*\n\s*/g, " ")}`;
 }
+
+/**
+ * Adds a map embed to a note that lacks one: after its Up line, or at the
+ * top of the body. The rest of the note is left as it is.
+ */
+export function insertMapEmbed(text: string, mapPath: string): string {
+	const embed = `![[${mapPath}]]`;
+	if (text.includes(embed)) return text;
+	const up = /^\*\*Up:\*\*.*$/m.exec(text);
+	if (up) {
+		const end = up.index + up[0].length;
+		return `${text.slice(0, end)}\n\n${embed}${text.slice(end)}`;
+	}
+	const fm = /^---\n[\s\S]*?\n---\n/.exec(text);
+	const at = fm ? fm[0].length : 0;
+	return `${text.slice(0, at)}\n${embed}\n${text.slice(at)}`;
+}

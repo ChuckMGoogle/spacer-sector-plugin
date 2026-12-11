@@ -10,8 +10,9 @@ import type { SectorPlan } from "./vault/plan";
 import { planGeneratedSector, planImportedSector } from "./vault/sources";
 import { writePlan } from "./vault/writer";
 import { refreshMaps } from "./vault/maps";
+import { updateWorldTitles } from "./vault/world-maps";
 import { ALL_MAPS } from "./render/targets";
-import { generateAllMaps, generateMap, hasOwnMap } from "./commands/maps";
+import { canRegenerate, generateAllMaps, generateMap, hasOwnMap, regenerateMap } from "./commands/maps";
 import { addOrbit, addSystem, discoverSystem, isSubsectorNote, isSystemNote } from "./commands/additions";
 import { createRenameListener, renameCurrentNote, renameSector } from "./commands/rename";
 import { sectorNoteOf, spacerType } from "./commands/sector-notes";
@@ -125,6 +126,14 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 				run: (file) => file && void generateMap(this.app, this.settings, file),
 			},
 			{
+				id: "regenerate-map",
+				name: "Regenerate map",
+				icon: "refresh-cw",
+				group: "maps",
+				isAvailable: (file) => canRegenerate(this.app, this.settings, file),
+				run: (file) => file && void regenerateMap(this.app, this.settings, file),
+			},
+			{
 				id: "generate-all-maps",
 				name: "Generate all maps",
 				icon: "map-plus",
@@ -204,6 +213,7 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 			const report = await applyMerge(this.app, sector, plan, fileName);
 			progress.setMessage(`Redrawing maps of ${sector.name}…`);
 			await refreshMaps(this.app, this.settings, sector.sectorNote, ALL_MAPS);
+			await updateWorldTitles(this.app, this.settings, sector.sectorNote);
 			new Notice(
 				`Imported into ${sector.name}: ${plan.applied.length} change${plan.applied.length === 1 ? "" : "s"}, ${plan.differences.length} difference${plan.differences.length === 1 ? "" : "s"} left unchanged. See the report.`,
 				10000,
