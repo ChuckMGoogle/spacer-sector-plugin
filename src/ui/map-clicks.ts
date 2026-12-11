@@ -1,5 +1,6 @@
-// Clicking a hex on a sector or subsector map embedded in a note opens its
-// system, or a menu of what can be done there: explore it, or add a system.
+// Clicking a sector map embedded in a note opens the subsector clicked. On a
+// subsector map, clicking a hex opens its system, or a menu of what can be
+// done there: explore it, or add a system.
 import { Keymap, Menu, TFile, type App, type Plugin } from "obsidian";
 import type { SpacerSettings } from "../settings";
 import { sectorHexNumber, subsectorHexLabel, type LocalHex } from "../model/coordinates";
@@ -82,7 +83,8 @@ export function registerMapClicks(plugin: Plugin, settings: SpacerSettings, acti
 				const y = ((event.clientY - rect.top) * height) / rect.height;
 				const local = hexUnder(info.kind, x, y, info.subsector);
 				if (!local) return;
-				showMenu(event, sectorNote, local, info.kind === "sector");
+				if (info.kind === "sector") openSubsector(event, sectorNote, local);
+				else showMenu(event, sectorNote, local);
 			})();
 			// Keep Obsidian from also treating the click as one on the embed.
 			event.preventDefault();
@@ -91,7 +93,13 @@ export function registerMapClicks(plugin: Plugin, settings: SpacerSettings, acti
 		{ capture: true },
 	);
 
-	const showMenu = (event: MouseEvent, sectorNote: TFile, local: LocalHex, onSectorMap: boolean) => {
+	// The sector map is for finding your way: a click opens the subsector, whose map has the hex actions.
+	const openSubsector = (event: MouseEvent, sectorNote: TFile, local: LocalHex) => {
+		const subsectorNote = noteById(sectorNote.parent?.path ?? "", "subsector", local.subsector);
+		if (subsectorNote) void app.workspace.getLeaf(Keymap.isModEvent(event)).openFile(subsectorNote);
+	};
+
+	const showMenu = (event: MouseEvent, sectorNote: TFile, local: LocalHex) => {
 		const root = sectorNote.parent?.path ?? "";
 		const hex = sectorHexNumber(local);
 		const system = noteById(root, "system", hex);
@@ -114,15 +122,6 @@ export function registerMapClicks(plugin: Plugin, settings: SpacerSettings, acti
 			else if (exploration) menu.addItem((item) => item.setTitle("Explored: empty").setIsLabel(true));
 			menu.addItem((item) => item.setTitle("Discover system here").setIcon("telescope").onClick(() => actions.discoverSystem(subsectorNote, local)));
 			menu.addItem((item) => item.setTitle("Add system here").setIcon("sun").onClick(() => actions.addSystem(subsectorNote, local)));
-		}
-		if (subsectorNote && onSectorMap) {
-			menu.addSeparator();
-			menu.addItem((item) =>
-				item
-					.setTitle(`Open ${subsectorNote.basename}`)
-					.setIcon("hexagon")
-					.onClick(() => void app.workspace.getLeaf(false).openFile(subsectorNote)),
-			);
 		}
 		menu.showAtMouseEvent(event);
 	};

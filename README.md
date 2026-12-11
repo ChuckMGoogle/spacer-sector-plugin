@@ -60,7 +60,7 @@ Sectors/Alpha/
 - Folders follow the sector's hierarchy, so Obsidian's breadcrumbs and the file explorer show where a note belongs: sector › subsector › system › orbit.
 - Subsector and system notes are **folder notes**: each sits in a folder of the same name, and the folder holds the notes below it. Renaming the note renames its folder, and renaming the folder renames its note (see [Names and renames](#names-and-renames)).
 - Two systems in different subsectors may have the same name, because each subsector has its own folder. Within one folder, names must differ.
-- The fastest ways to a note are the maps (click a hex or a system), the **Up:** line, the lists in each note, and search. The folders are there when you want them.
+- The fastest ways to a note are the maps (click a subsector on the sector map, a hex or a system on a subsector map), the **Up:** line, the lists in each note, and search. The folders are there when you want them.
 
 Every note has the same parts, in this order:
 
@@ -215,7 +215,7 @@ A sector doesn't have to be filled in at the start. **Generate new sector** asks
 
 **Import sector JSON** offers the first two for a new sector.
 
-To explore, click an unexplored hex on a subsector or sector map in a note and choose **Explore hex**. You can also run **Explore hex** from a subsector note and pick a hex from a list:
+To explore, click an unexplored hex on a subsector map in a note and choose **Explore hex**. You can also run **Explore hex** from a subsector note and pick a hex from a list:
 
 - **In a revealed sector,** the plugin shows what the sector holds there. A system gets its notes, with any names and notes from the generator. An empty hex is recorded as empty, and notes the generator attached to it go into the subsector note's `## Location notes`.
 - **In a live sector,** the plugin rolls a d6 against the sector's `threshold`, as the generator does. A system is rolled on the generator's tables and gets `origin: discovered`. Otherwise the notice shows the roll, and the hex is recorded as empty.
@@ -242,7 +242,10 @@ Maps are SVG files in the sector's `Maps` folder, or in a shared folder if you s
 
 Sector, subsector and system maps are redrawn from the notes whenever something they show changes, so **don't edit those map files by hand**: your changes would be lost.
 
-**Click a hex** on a sector or subsector map shown in a note. A hex with a system opens the system's note (Cmd-click or Ctrl-click opens it in a new tab). Any other hex gets a menu: explore it, discover a system there or add one by hand. On the sector map, the menu also opens the hex's subsector.
+**Click a map** shown in a note to move around the sector. Cmd-click or Ctrl-click opens the note in a new tab, as with links.
+
+- **Sector map:** a click anywhere in a subsector opens that subsector's note, with its map.
+- **Subsector map:** a hex with a system opens the system's note. Any other hex gets a menu: explore it, discover a system there or add one by hand.
 
 ### World maps
 

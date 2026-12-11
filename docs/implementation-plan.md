@@ -192,7 +192,7 @@ A sector can be explored hex by hex instead of having every note created at the 
 | Empty, rolled as explored | `live` | the sector and its 16 subsectors | nothing exists until Explore hex rolls it |
 
 - **Revealed sectors** keep their hidden contents in one file in the sector folder, `sector-contents.json` (a fixed name, so renaming the sector leaves it alone), in the web generator's export format: the rolled sector, or the imported file itself. The contents are saved rather than rolled again from the seed, so an update to the generator copy can't change what hasn't been revealed yet. Explore all moves the file to the trash once nothing is hidden.
-- **Explore hex**, on a subsector note of an exploration sector, offers the hexes not yet explored. Clicking a hex on a sector or subsector map in a note opens a menu with the same actions for that hex (explore, discover, add, open its system), so the hex needn't be found in a list:
+- **Explore hex**, on a subsector note of an exploration sector, offers the hexes not yet explored. Clicking a hex on a subsector map in a note opens a menu with the same actions for that hex (explore, discover, add), or opens its system, so the hex needn't be found in a list. Clicking the sector map opens the subsector clicked: the sector map is for finding your way, the subsector map for acting on hexes:
   - **Revealed:** creates the notes of the system the file holds for that hex, with `origin: generated` or `imported` and the name and notes from the file; or, if the file has no system there, records the hex as empty.
   - **Live:** rolls the occupancy d6 against the sector's `threshold`, as the generator does. A system is rolled with `generateSystem` and gets `origin: discovered`; otherwise the hex is recorded as empty. Live rolls can use your own dice (§8.2).
   - An empty hex is added to the subsector's `empty_hexes`, so it isn't explored again. Removing it from that list by hand makes it unexplored again. Notes from the file attached to an empty hex go into the subsector's `## Location notes`.
@@ -335,7 +335,7 @@ Users can copy and edit them. This requires an Obsidian version with the Bases c
 - Which zoom-and-pan map plugin to target in phase 3.
 - Whether to add a best-effort export to the web generator later.
 - **Moons** need a fuller design. At a minimum, a system or orbit note lists its moons as links. Better: an SVG map of the planet with its moons, each clickable to open its note, with breadcrumbs as the complement. To settle: where moon notes live (in the system folder, or the planet becomes a folder note), naming, and which tables roll them.
-- **Clickable maps.** Sector and subsector maps open a system on click (done). Next: clicking an orbit on a system map opens its note.
+- **Clickable maps.** The sector map opens a subsector on click, the subsector map a system or a hex menu (done). Next: clicking an orbit on a system map opens its note.
 
 ## 15. Waiting room
 
