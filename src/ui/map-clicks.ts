@@ -1,11 +1,12 @@
 // Clicking a sector map embedded in a note opens the subsector clicked. On a
 // subsector map, clicking a hex opens its system, or a menu of what can be
-// done there: explore it, or add a system.
+// done there: explore it, or add a system. On a system map, clicking an orbit
+// opens its note.
 import { Keymap, Menu, TFile, type App, type Plugin } from "obsidian";
 import type { SpacerSettings } from "../settings";
 import { sectorHexNumber, subsectorHexLabel, type LocalHex } from "../model/coordinates";
 import { emptyHexesOf, explorationOf } from "../model/exploration";
-import { hexUnder, mapInfo } from "../render/map-hit";
+import { hexUnder, mapInfo, orbitSlotUnder } from "../render/map-hit";
 import { mapsFolderFor } from "../vault/maps";
 
 export interface HexActions {
@@ -23,8 +24,8 @@ function embeddedFile(app: App, img: HTMLImageElement): TFile | undefined {
 	const target = link.replace(/#.*$/, "");
 	const source = app.workspace.getActiveFile()?.path ?? "";
 	const file = app.metadataCache.getFirstLinkpathDest(target, source);
-	// Sector and subsector maps only, by their fixed file names.
-	return file instanceof TFile && / (sector|subsector [A-P])$/.test(file.basename) ? file : undefined;
+	// Sector, subsector and system maps only, by their fixed file names.
+	return file instanceof TFile && / (sector|subsector [A-P]|system \d{4})$/.test(file.basename) ? file : undefined;
 }
 
 export function registerMapClicks(plugin: Plugin, settings: SpacerSettings, actions: HexActions): void {
@@ -81,7 +82,12 @@ export function registerMapClicks(plugin: Plugin, settings: SpacerSettings, acti
 				const height = img.naturalHeight || rect.height;
 				const x = ((event.clientX - rect.left) * width) / rect.width;
 				const y = ((event.clientY - rect.top) * height) / rect.height;
-				const local = hexUnder(info.kind, x, y, info.subsector);
+				if (info.kind === "system") {
+					const slot = orbitSlotUnder(x, y, info.orbits.length);
+					if (slot !== undefined) openOrbit(event, sectorNote, info.hex, info.orbits[slot]!);
+					return;
+				}
+				const local = hexUnder(info.kind, x, y, info.kind === "subsector" ? info.subsector : undefined);
 				if (!local) return;
 				if (info.kind === "sector") openSubsector(event, sectorNote, local);
 				else showMenu(event, sectorNote, local);
@@ -97,6 +103,11 @@ export function registerMapClicks(plugin: Plugin, settings: SpacerSettings, acti
 	const openSubsector = (event: MouseEvent, sectorNote: TFile, local: LocalHex) => {
 		const subsectorNote = noteById(sectorNote.parent?.path ?? "", "subsector", local.subsector);
 		if (subsectorNote) void app.workspace.getLeaf(Keymap.isModEvent(event)).openFile(subsectorNote);
+	};
+
+	const openOrbit = (event: MouseEvent, sectorNote: TFile, hex: string, orbit: number) => {
+		const note = noteById(sectorNote.parent?.path ?? "", "orbit", `${hex}-${orbit}`);
+		if (note) void app.workspace.getLeaf(Keymap.isModEvent(event)).openFile(note);
 	};
 
 	const showMenu = (event: MouseEvent, sectorNote: TFile, local: LocalHex) => {

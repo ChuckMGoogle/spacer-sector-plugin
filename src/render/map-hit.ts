@@ -1,9 +1,10 @@
-// Which hex of a sector or subsector map lies under a point, in the map's own
-// units. Pure.
+// Which hex of a sector or subsector map, or which orbit of a system map, lies
+// under a point, in the map's own units. Pure.
 import { SECTOR_HEIGHT, SECTOR_WIDTH, formatHex, parseSectorHex, toLocalHex, type LocalHex } from "../model/coordinates";
 import { hexAt } from "./hexgrid";
 import { SECTOR_GEOMETRY } from "./sector-map";
 import { SUBSECTOR_GEOMETRY } from "./subsector-map";
+import { SYSTEM_GEOMETRY } from "./system-map";
 
 export type MapKind = "sector" | "subsector";
 
@@ -18,15 +19,39 @@ export function hexUnder(kind: MapKind, x: number, y: number, subsector?: string
 	return at ? { subsector, x: at[0], y: at[1] } : undefined;
 }
 
-/** What a map file says about itself on its root element. */
-export function mapInfo(svg: string): { kind: MapKind; sector: string; subsector?: string } | undefined {
-	const head = svg.slice(0, svg.indexOf(">") + 1);
+/**
+ * The slot under a point of a system map with `count` orbits, counted from 0
+ * in drawing order. Each slot is a column of the row, a full row high.
+ */
+export function orbitSlotUnder(x: number, y: number, count: number): number | undefined {
+	const { left, slot, perRow, axis, row } = SYSTEM_GEOMETRY;
+	const column = Math.floor((x - left) / slot);
+	const line = Math.floor((y - (axis - row / 2)) / row);
+	if (column < 0 || column >= perRow || line < 0) return undefined;
+	const index = line * perRow + column;
+	return index < count ? index : undefined;
+}
+
+export type MapInfo =
+	| { kind: "sector"; sector: string }
+	| { kind: "subsector"; sector: string; subsector: string }
+	/** `orbits`: orbit numbers in drawing order. */
+	| { kind: "system"; sector: string; hex: string; orbits: number[] };
+
+/** What a map file says about itself: on its root element, and for a system map its orbits. */
+export function mapInfo(svg: string): MapInfo | undefined {
+	const head = svg.slice(0, svg.indexOf(">", svg.indexOf("<svg")) + 1);
 	const attr = (name: string) => new RegExp(`${name}="([^"]*)"`).exec(head)?.[1];
 	const kind = attr("data-map");
-	const sector = attr("data-sector");
-	if ((kind !== "sector" && kind !== "subsector") || sector === undefined) return undefined;
+	const raw = attr("data-sector");
+	if (raw === undefined) return undefined;
+	const sector = unescape(raw);
+	if (kind === "sector") return { kind, sector };
 	const subsector = attr("data-subsector");
-	return { kind, sector: unescape(sector), ...(subsector ? { subsector } : {}) };
+	if (kind === "subsector" && subsector) return { kind, sector, subsector };
+	const hex = attr("data-hex");
+	if (kind === "system" && hex) return { kind, sector, hex, orbits: [...svg.matchAll(/data-orbit="(\d+)"/g)].map((m) => Number(m[1])) };
+	return undefined;
 }
 
 function unescape(text: string): string {

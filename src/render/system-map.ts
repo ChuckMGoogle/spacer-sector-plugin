@@ -13,6 +13,11 @@ const HEIGHT = 200;
 /** Orbit slots per row before wrapping. */
 export const PER_ROW = 6;
 const ROW = 120;
+/** The first row's axis. */
+const AXIS = 130;
+
+/** Where orbit slots sit, for finding the one under a click. */
+export const SYSTEM_GEOMETRY = { left: MARGIN + STAR_SLOT, slot: SLOT, perRow: PER_ROW, axis: AXIS, row: ROW } as const;
 
 export function renderSystemMap(model: MapModel, hex: string): string {
 	const system = model.systems.find((s) => s.hex === hex);
@@ -21,7 +26,7 @@ export function renderSystemMap(model: MapModel, hex: string): string {
 	const rows = Math.max(1, Math.ceil(system.orbits.length / PER_ROW));
 	const width = MARGIN * 2 + STAR_SLOT + columns * SLOT;
 	const height = HEIGHT + (rows - 1) * ROW;
-	const axis = 130;
+	const axis = AXIS;
 	const rowAxis = (row: number) => axis + row * ROW;
 
 	const slots = system.orbits.map((orbit, i) => {

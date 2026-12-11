@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { SECTOR_HEIGHT, SECTOR_WIDTH, formatHex } from "../src/model/coordinates";
 import { mulberry32 } from "../src/model/random";
 import { hexAt, hexCenter, type HexGeometry } from "../src/render/hexgrid";
-import { hexUnder, mapInfo } from "../src/render/map-hit";
+import { hexUnder, mapInfo, orbitSlotUnder } from "../src/render/map-hit";
+import { SYSTEM_GEOMETRY } from "../src/render/system-map";
 import { SECTOR_GEOMETRY } from "../src/render/sector-map";
 import { SUBSECTOR_GEOMETRY } from "../src/render/subsector-map";
 
@@ -66,5 +67,32 @@ describe("mapInfo", () => {
 		expect(mapInfo('<svg xmlns="x" width="1" data-map="subsector" data-sector="Kestrel &amp; Co" data-subsector="C">')).toEqual({ kind: "subsector", sector: "Kestrel & Co", subsector: "C" });
 		expect(mapInfo('<svg data-map="sector" data-sector="Alpha">')).toEqual({ kind: "sector", sector: "Alpha" });
 		expect(mapInfo('<svg data-map="world" data-sector="Alpha">')).toBeUndefined();
+		expect(mapInfo('<svg data-map="system" data-sector="Alpha" data-hex="0501"><g data-orbit="1"></g><g data-orbit="2"></g><g data-orbit="4"></g></svg>')).toEqual({
+			kind: "system",
+			sector: "Alpha",
+			hex: "0501",
+			orbits: [1, 2, 4],
+		});
+	});
+});
+
+describe("orbitSlotUnder", () => {
+	const { left, slot, axis, row } = SYSTEM_GEOMETRY;
+	const centre = (i: number): [number, number] => [left + (i % 6) * slot + slot / 2, axis + Math.floor(i / 6) * row];
+
+	it("finds each slot from its glyph, its number above and its name below", () => {
+		for (let i = 0; i < 9; i++) {
+			const [x, y] = centre(i);
+			expect(orbitSlotUnder(x, y, 9)).toBe(i);
+			expect(orbitSlotUnder(x - slot / 2 + 1, y - 42, 9)).toBe(i);
+			expect(orbitSlotUnder(x + slot / 2 - 1, y + 40, 9)).toBe(i);
+		}
+	});
+
+	it("finds nothing on the star, past the last orbit or off the map", () => {
+		expect(orbitSlotUnder(left - 30, axis, 9)).toBeUndefined();
+		expect(orbitSlotUnder(...centre(9), 9)).toBeUndefined();
+		expect(orbitSlotUnder(left + 6 * slot + 5, axis, 9)).toBeUndefined();
+		expect(orbitSlotUnder(left + 5, 10, 9)).toBeUndefined();
 	});
 });

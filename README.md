@@ -61,7 +61,7 @@ Sectors/Alpha/
 - Subsector and system notes are **folder notes**: each sits in a folder of the same name, and the folder holds the notes below it. Renaming the note renames its folder, and renaming the folder renames its note (see [Names and renames](#names-and-renames)).
 - Two systems in different subsectors may have the same name, because each subsector has its own folder. Within one folder, names must differ.
 - **Breadcrumbs open notes.** Above a note, Obsidian shows its folders. Clicking the sector, a subsector or a system there opens that note, rather than only showing the folder in the file explorer (Cmd-click or Ctrl-click opens a new tab). Other folders behave as usual. On a sector, subsector or system note, the breadcrumb for the note's own folder is hidden, since it would repeat the title beside it.
-- The fastest ways to a note are the maps (click a subsector on the sector map, a hex or a system on a subsector map), the **Up:** line, the lists in each note, and search. The folders are there when you want them.
+- The fastest ways to a note are the maps (click a subsector on the sector map, a hex or a system on a subsector map, an orbit on a system map), the **Up:** line, the lists in each note, and search. The folders are there when you want them.
 
 Every note has the same parts, in this order:
 
@@ -247,6 +247,7 @@ Sector, subsector and system maps are redrawn from the notes whenever something 
 
 - **Sector map:** a click anywhere in a subsector opens that subsector's note, with its map.
 - **Subsector map:** a hex with a system opens the system's note. Any other hex gets a menu: explore it, discover a system there or add one by hand.
+- **System map:** an orbit opens its note. Anywhere in the orbit's column counts: its number, its symbol or its name.
 
 ### World maps
 
