@@ -11,11 +11,15 @@ export interface WriteProgress {
 	total: number;
 }
 
-/** Paths in the plan that already exist in the vault. */
+/**
+ * Paths in the plan that already exist in the vault, compared ignoring case,
+ * since macOS and Windows treat "alpha" and "Alpha" as the same name.
+ */
 export function existingPaths(app: App, plan: SectorPlan): string[] {
+	const inVault = new Set(app.vault.getAllLoadedFiles().map((f) => f.path.toLowerCase()));
 	const root = plan.folders[0];
-	const paths = [plan.basePath, ...plan.notes.map((n) => n.path), ...(root ? [root] : [])];
-	return paths.filter((p) => app.vault.getAbstractFileByPath(normalizePath(p)) !== null);
+	const paths = [...(root ? [root] : []), plan.basePath, ...plan.notes.map((n) => n.path)];
+	return paths.filter((p) => inVault.has(normalizePath(p).toLowerCase()));
 }
 
 export async function writePlan(app: App, plan: SectorPlan, onProgress?: (p: WriteProgress) => void): Promise<void> {

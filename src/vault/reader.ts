@@ -1,5 +1,5 @@
 // Reads an existing sector's notes from the vault.
-import { normalizePath, TFile, type App } from "obsidian";
+import { normalizePath, type App, type TFile } from "obsidian";
 import type { SpacerSettings } from "../settings";
 import { sanitizeName } from "../model/naming";
 import { sectorFolders } from "./layout";
@@ -17,9 +17,11 @@ export interface ExistingSector {
 export function findSectorNote(app: App, settings: SpacerSettings, name: string): TFile | undefined {
 	const sector = sanitizeName(name);
 	if (!sector) return undefined;
+	// Compared ignoring case: macOS and Windows treat "alpha" and "Alpha" as the same folder.
 	const root = sectorFolders(sector, settings).root;
-	const file = app.vault.getAbstractFileByPath(normalizePath(`${root}/${sector}.md`));
-	if (!(file instanceof TFile)) return undefined;
+	const wanted = normalizePath(`${root}/${sector}.md`).toLowerCase();
+	const file = app.vault.getMarkdownFiles().find((f) => f.path.toLowerCase() === wanted);
+	if (!file) return undefined;
 	return app.metadataCache.getFileCache(file)?.frontmatter?.spacer_type === "sector" ? file : undefined;
 }
 
