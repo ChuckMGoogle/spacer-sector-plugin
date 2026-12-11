@@ -1,4 +1,4 @@
-import { Notice, Plugin, normalizePath } from "obsidian";
+import { Menu, Notice, Plugin, normalizePath, type TFile } from "obsidian";
 import { DEFAULT_SETTINGS, type SpacerSettings } from "./settings";
 import { restoreSectorFile } from "./model/generator";
 import { newSectorSeed } from "./model/random";
@@ -15,6 +15,16 @@ import { confirmLinkUpdates } from "./ui/link-updates";
 import { ImportFileModal, SectorOptionsModal } from "./ui/modals";
 import { SpacerSettingTab } from "./ui/settings-tab";
 
+interface Action {
+	id: string;
+	name: string;
+	icon: string;
+	/** Menu items are grouped, with separators between groups. */
+	group: "sector" | "note";
+	isAvailable: (file: TFile | null) => boolean;
+	run: (file: TFile | null) => void;
+}
+
 export default class LonerSpacerSectorPlugin extends Plugin {
 	settings: SpacerSettings = { ...DEFAULT_SETTINGS };
 
@@ -22,66 +32,100 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 		await this.loadSettings();
 		this.addSettingTab(new SpacerSettingTab(this.app, this));
 
-		this.addCommand({
-			id: "generate-sector",
-			name: "Generate new sector",
-			callback: () => {
-				new SectorOptionsModal(this.app, "Generate new sector", true, ({ name, threshold }) => {
-					void this.createSector(() => planGeneratedSector(name, threshold, newSectorSeed(), this.settings));
-				}).open();
-			},
-		});
+		const actions = this.actions();
+		for (const action of actions) {
+			this.addCommand({
+				id: action.id,
+				name: action.name,
+				icon: action.icon,
+				checkCallback: (checking) => {
+					const file = this.app.workspace.getActiveFile();
+					if (!action.isAvailable(file)) return false;
+					if (!checking) action.run(file);
+					return true;
+				},
+			});
+		}
 
-		this.addCommand({
-			id: "rename",
-			name: "Rename",
-			checkCallback: (checking) => {
-				const file = this.app.workspace.getActiveFile();
-				if (!file || !spacerType(this.app, file)) return false;
-				if (!checking) renameCurrentNote(this.app, this.settings, file);
-				return true;
-			},
-		});
-
-		this.addCommand({
-			id: "rename-sector",
-			name: "Rename sector",
-			checkCallback: (checking) => {
-				const file = this.app.workspace.getActiveFile();
-				if (!file || !sectorNoteOf(this.app, file)) return false;
-				if (!checking) renameSector(this.app, this.settings, file);
-				return true;
-			},
+		this.addRibbonIcon("orbit", "LonerRPG Spacer Sector", (event) => {
+			const file = this.app.workspace.getActiveFile();
+			const menu = new Menu();
+			let group: Action["group"] | undefined;
+			for (const action of actions) {
+				if (!action.isAvailable(file)) continue;
+				if (group !== undefined && action.group !== group) menu.addSeparator();
+				group = action.group;
+				menu.addItem((item) => item.setTitle(action.name).setIcon(action.icon).onClick(() => action.run(file)));
+			}
+			menu.showAtMouseEvent(event);
 		});
 
 		this.app.workspace.onLayoutReady(() => {
 			this.registerEvent(this.app.vault.on("rename", createRenameListener(this.app)));
 		});
+	}
 
-		this.addCommand({
-			id: "import-sector",
-			name: "Import sector JSON",
-			callback: () => {
-				new ImportFileModal(
-					this.app,
-					this.settings.importFolder,
-					(text, fileName) => {
-						let file: unknown;
-						try {
-							file = JSON.parse(text);
-						} catch {
-							new Notice("That file isn't valid JSON.");
-							return;
-						}
-						new SectorOptionsModal(this.app, "Import sector", false, ({ name }) => {
-							if (findSectorNote(this.app, this.settings, name)) void this.mergeIntoSector(file, fileName, name);
-							else void this.createSector(() => planImportedSector(file, name, newSectorSeed(), this.settings));
-						}).open();
-					},
-					(error) => new Notice(`Couldn't read the file: ${String(error)}`),
-				).open();
+	/** Everything the plugin offers, for the command palette and the ribbon menu. */
+	private actions(): Action[] {
+		const inSector = (file: TFile | null): file is TFile => file !== null && sectorNoteOf(this.app, file) !== undefined;
+		return [
+			{
+				id: "generate-sector",
+				name: "Generate new sector",
+				icon: "dices",
+				group: "sector",
+				isAvailable: () => true,
+				run: () =>
+					new SectorOptionsModal(this.app, "Generate new sector", true, ({ name, threshold }) => {
+						void this.createSector(() => planGeneratedSector(name, threshold, newSectorSeed(), this.settings));
+					}).open(),
 			},
-		});
+			{
+				id: "import-sector",
+				name: "Import sector JSON",
+				icon: "file-input",
+				group: "sector",
+				isAvailable: () => true,
+				run: () => this.importSector(),
+			},
+			{
+				id: "rename",
+				name: "Rename",
+				icon: "pencil",
+				group: "note",
+				isAvailable: (file) => file !== null && spacerType(this.app, file) !== undefined && inSector(file),
+				run: (file) => file && renameCurrentNote(this.app, this.settings, file),
+			},
+			{
+				id: "rename-sector",
+				name: "Rename sector",
+				icon: "pencil-line",
+				group: "note",
+				isAvailable: inSector,
+				run: (file) => file && renameSector(this.app, this.settings, file),
+			},
+		];
+	}
+
+	private importSector(): void {
+		new ImportFileModal(
+			this.app,
+			this.settings.importFolder,
+			(text, fileName) => {
+				let file: unknown;
+				try {
+					file = JSON.parse(text);
+				} catch {
+					new Notice("That file isn't valid JSON.");
+					return;
+				}
+				new SectorOptionsModal(this.app, "Import sector", false, ({ name }) => {
+					if (findSectorNote(this.app, this.settings, name)) void this.mergeIntoSector(file, fileName, name);
+					else void this.createSector(() => planImportedSector(file, name, newSectorSeed(), this.settings));
+				}).open();
+			},
+			(error) => new Notice(`Couldn't read the file: ${String(error)}`),
+		).open();
 	}
 
 	/** Imports into an existing sector: fills gaps and writes a report note. */
