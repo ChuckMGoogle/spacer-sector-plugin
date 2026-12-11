@@ -85,6 +85,7 @@ Settings, with defaults in brackets:
 - Placeholders include the sector name, so they are unique across a vault that holds several sectors.
 - An item is **named** when its note's file name differs from its placeholder. Bases can find unnamed items by comparing the two.
 - **Renaming means renaming one note,** whether in Obsidian or with the plugin's **Rename** command. Obsidian updates the links. When a system is named, its unnamed orbits' placeholders follow (`Kestrel Orbit 4`), and the plugin renames those notes with `fileManager.renameFile()`.
+- If two items would get the same note name in one folder (compared ignoring case), the later one keeps its placeholder, its wanted name goes into `aliases`, and the import lists a warning. Placeholders are reserved before names are handed out, so a name can never take another item's placeholder.
 - File names are sanitized: characters not allowed in file names (`/ \ : * ? " < > |`) and characters that break links (`# ^ [ ]`) become spaces, and leading dots and trailing dots or spaces are removed. The original name goes into `aliases`. A name with nothing usable left keeps its placeholder.
 - **Map files are named by fixed identifiers** (`<sector> <kind> <id>.svg`) and never change when items are named. Only the **Rename sector** command renames them, along with every remaining placeholder.
 - After a rename, the plugin updates the name labels in the affected maps rather than redrawing them. That means the item's own map plus its parents' maps; for example, naming a system updates its system, subsector and sector maps. Each label is a `<text>` element with a stable `id`.
@@ -93,7 +94,7 @@ Settings, with defaults in brackets:
 
 Properties are flat and consistently typed, because Bases and the Properties panel work best that way. Links are used where grouping is useful.
 
-Common to every note: `spacer_type`, `spacer_id`, `sector` (link), `origin`, `aliases`.
+Common to every note: `spacer_type`, `spacer_id`, `sector` (link; not on the sector note itself), `origin`, `aliases` (only when there is an alias).
 
 - `spacer_type`: `sector | subsector | system | orbit | moon`
 - `origin`: `generated | imported | discovered | custom`
@@ -102,11 +103,15 @@ Common to every note: `spacer_type`, `spacer_id`, `sector` (link), `origin`, `al
 | Note | Extra properties |
 |---|---|
 | sector | `sector_seed`, `threshold` |
-| subsector | `subsector` (A–P) |
+| subsector | none: `spacer_id` holds the letter |
 | system | `subsector` (link), `hex`, `subsector_hex` (`B 0503`), `star`, `star_kind`, `event`, `orbit_count` |
 | orbit | `system` (link), `hex`, `orbit`, `kind` (`rocky \| gas \| habitable \| belt \| derelict`), `map` (link, once drawn) |
 | habitable orbit | `world_type`, `civilization`, `feature` |
 | mapped body | `size`, `diameter_km`, `hexes_per_edge`, `hex_km` |
+
+Obsidian gives each property name one type across the vault, so a name never changes type between notes. That is why subsector notes have no `subsector` property: on system notes it is a link. `hex` and `subsector_hex` are text, so `0101` keeps its leading zero.
+
+Links in properties use full vault paths with the note's name as display text, e.g. `[[Sectors/Alpha/Systems/Alpha 1303|Alpha 1303]]`. Renames must keep that display text current (checked in the renames step).
 
 All values are ordinary editable properties. Changing `kind` or `world_type` during play is allowed, and it applies the next time the map is drawn.
 
