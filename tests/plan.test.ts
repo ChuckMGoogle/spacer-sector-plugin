@@ -125,7 +125,8 @@ describe("importing the sample export", () => {
 		for (const o of orbits) {
 			const kind = o.frontmatter.kind as (typeof orbitKinds)[number];
 			expect(orbitKinds).toContain(kind);
-			expect("world_type" in o.frontmatter).toBe(kind === "habitable");
+			expect("world_type" in o.frontmatter).toBe(kind === "habitable" || kind === "rocky");
+			if (kind === "rocky") expect(o.frontmatter.world_type).toBe("Barren");
 			const mapped = kind === "rocky" || kind === "habitable";
 			expect("size" in o.frontmatter).toBe(mapped);
 			if (mapped) {

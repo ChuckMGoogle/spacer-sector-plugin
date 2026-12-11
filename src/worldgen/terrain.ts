@@ -1,6 +1,7 @@
 // World terrain, generated on the sphere. See §10 of docs/implementation-plan.md. Pure.
 import { createNoise3D, type NoiseFunction3D } from "simplex-noise";
 import type { Random } from "../model/generator";
+import { BARREN, defaultWorldType } from "../model/properties";
 import { faceHexes, latitude, type FaceHex, type Vec3 } from "./icosahedron";
 
 export const TERRAINS = {
@@ -86,7 +87,7 @@ const TYPES: Record<string, TypeRules> = {
 
 const ALIEN: Partial<Record<Terrain, Terrain>> = { grassland: "alienMeadow", forest: "alienForest", jungle: "alienJungle" };
 
-/** World types with rules; anything else is drawn as Terrestrial. */
+/** World types with rules besides Barren; anything else is drawn as Terrestrial. */
 export const WORLD_TYPES = Object.keys(TYPES);
 
 function fbm(noise: NoiseFunction3D, p: Vec3, frequency: number, octaves: number): number {
@@ -142,8 +143,9 @@ export function generateWorld(input: WorldInput): World {
 	const pts = keys.map((k) => points.get(k) as Vec3);
 
 	const cells = new Map<string, Cell>();
-	const rocky = input.kind !== "habitable";
-	const water = rocky ? generateRocky(input, keys, pts, cells) : generateHabitable(input, keys, pts, cells);
+	// The world type decides the terrain; kind only supplies the default.
+	const barren = (input.worldType || defaultWorldType(input.kind)) === BARREN;
+	const water = barren ? generateRocky(input, keys, pts, cells) : generateHabitable(input, keys, pts, cells);
 	return { n: input.n, hexes, cells, water };
 }
 

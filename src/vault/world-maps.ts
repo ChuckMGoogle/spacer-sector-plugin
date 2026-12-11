@@ -9,8 +9,8 @@ import { mapsFolderFor, writeMapFiles } from "./maps";
 import { refreshEmbeds } from "./refresh-embeds";
 import { insertMapEmbed } from "./sections";
 
-function recordOf(app: App, file: TFile): NoteRecord | undefined {
-	const fm = app.metadataCache.getFileCache(file)?.frontmatter;
+function recordOf(app: App, file: TFile, props?: Record<string, unknown>): NoteRecord | undefined {
+	const fm = props ?? app.metadataCache.getFileCache(file)?.frontmatter;
 	const type = fm?.spacer_type;
 	const id = fm?.spacer_id;
 	if (typeof type !== "string" || (typeof id !== "string" && typeof id !== "number")) return undefined;
@@ -45,8 +45,15 @@ export function existingWorldMap(app: App, settings: SpacerSettings, sectorNote:
  * Draws an orbit's world map and links it from the note: the `map` property
  * and an embed. Replaces an existing map only when asked to.
  */
-export async function drawWorldMap(app: App, settings: SpacerSettings, sectorNote: TFile, file: TFile, replace: boolean): Promise<boolean> {
-	const record = recordOf(app, file);
+export async function drawWorldMap(
+	app: App,
+	settings: SpacerSettings,
+	sectorNote: TFile,
+	file: TFile,
+	replace: boolean,
+	props?: Record<string, unknown>,
+): Promise<boolean> {
+	const record = recordOf(app, file, props);
 	if (!record) return false;
 	const map = worldMapFile(sectorNote.basename, sectorSeed(app, sectorNote), mapsFolder(settings, sectorNote), record);
 	if (!map) {

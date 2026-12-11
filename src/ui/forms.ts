@@ -177,3 +177,111 @@ export class AddOrbitModal extends Modal {
 		this.contentEl.empty();
 	}
 }
+
+export interface EditOrbitForm {
+	kind: OrbitKind;
+	worldType: string;
+	size: number;
+	/** Empty for none. */
+	civilization: string;
+	feature: string;
+	drawMap: boolean;
+}
+
+const NONE = "";
+
+/** Edit orbit: the properties that go together, set consistently. */
+export class EditOrbitModal extends Modal {
+	private readonly form: EditOrbitForm;
+	private submitted = false;
+
+	constructor(
+		app: App,
+		private readonly orbitName: string,
+		initial: Omit<EditOrbitForm, "drawMap">,
+		private readonly hasMap: boolean,
+		private readonly options: { kinds: readonly OrbitKind[]; worldTypes: readonly string[]; civilizations: readonly string[]; features: readonly string[]; maxSize: number; mapped: (kind: OrbitKind) => boolean; defaultWorldType: (kind: OrbitKind) => string | undefined },
+		private readonly onSubmit: (form: EditOrbitForm) => void,
+	) {
+		super(app);
+		this.form = { ...initial, drawMap: false };
+	}
+
+	onOpen(): void {
+		this.setTitle(`Edit orbit ${this.orbitName}`);
+		const { contentEl } = this;
+		const { options, form } = this;
+		const world: Setting[] = [];
+		const refresh = () => {
+			for (const s of world) s.settingEl.toggle(options.mapped(form.kind));
+		};
+
+		new Setting(contentEl)
+			.setName("Kind")
+			.setDesc("Rocky and habitable worlds have world maps.")
+			.addDropdown((d) => {
+				for (const kind of options.kinds) d.addOption(kind, tables.orbits.find((o) => o.kind === kind)?.name ?? kind);
+				d.setValue(form.kind).onChange((v) => {
+					const before = options.defaultWorldType(form.kind);
+					form.kind = v as OrbitKind;
+					// Follow the kind's default unless a world type was chosen.
+					if (!form.worldType || form.worldType === before) form.worldType = options.defaultWorldType(form.kind) ?? "";
+					worldType?.setValue(form.worldType);
+					refresh();
+				});
+			});
+
+		let worldType: { setValue: (v: string) => unknown } | undefined;
+		world.push(
+			new Setting(contentEl)
+				.setName("World type")
+				.setDesc("Decides the terrain. Barren is airless rock; a rocky world can also be Frozen, Arid and so on.")
+				.addDropdown((d) => {
+					for (const t of options.worldTypes) d.addOption(t, t);
+					d.setValue(form.worldType).onChange((v) => (form.worldType = v));
+					worldType = d;
+				}),
+			new Setting(contentEl)
+				.setName("Size")
+				.setDesc("Diameter is size × 1,600 km. Larger worlds have more map hexes.")
+				.addDropdown((d) => {
+					for (let s = 1; s <= options.maxSize; s++) d.addOption(String(s), String(s));
+					d.setValue(String(form.size)).onChange((v) => (form.size = Number(v)));
+				}),
+		);
+
+		const optional = (name: string, values: readonly string[], key: "civilization" | "feature") =>
+			new Setting(contentEl).setName(name).addDropdown((d) => {
+				d.addOption(NONE, "None");
+				for (const v of values) d.addOption(v, v);
+				if (form[key] && !values.includes(form[key])) d.addOption(form[key], `${form[key]} (not in the tables)`);
+				d.setValue(form[key]).onChange((v) => (form[key] = v));
+			});
+		optional("Civilization", options.civilizations, "civilization");
+		optional("Feature", options.features, "feature");
+
+		world.push(
+			new Setting(contentEl)
+				.setName(this.hasMap ? "Draw the world map again" : "Draw the world map")
+				.setDesc(this.hasMap ? "Replaces the existing map with one drawn from these values. Any changes made to the map file are lost." : "")
+				.addToggle((t) => t.setValue(form.drawMap).onChange((v) => (form.drawMap = v))),
+		);
+		refresh();
+
+		new Setting(contentEl).addButton((b) =>
+			b
+				.setButtonText("Save")
+				.setCta()
+				.onClick(() => {
+					if (this.submitted) return;
+					this.submitted = true;
+					this.close();
+					this.onSubmit(form);
+				}),
+		);
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}

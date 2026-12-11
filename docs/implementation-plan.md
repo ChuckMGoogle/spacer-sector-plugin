@@ -18,7 +18,7 @@ Why a plugin: browsers cannot write folder trees. An Obsidian plugin has vault a
 
 ## 2. Core rules
 
-1. **The vault is the source of truth.** After a sector is generated or imported, the plugin never overwrites the content of a note. It only creates notes, renames them on request, and changes the specific properties and map labels described below.
+1. **The vault is the source of truth.** After a sector is generated or imported, the plugin never changes what you wrote. It only creates notes, renames them on request, and changes the specific properties, map labels and plugin-owned sections described below. The `## Summary` section belongs to the plugin and is rewritten from the note's properties; `## Notes` and any text outside the plugin's sections are never touched.
 2. **Maps are deterministic.** Every random map comes from a seed derived from `sector_seed` and the item's `spacer_id`, so drawing a map again gives the same result. The map is drawn from the note's current properties, so an edited `size` or `world_type` shows up the next time the map is drawn.
 3. **Maps are drawn on request.** The sector, subsector and system maps are created along with the sector. World, gas giant and belt maps are drawn the first time you ask for one, or all at once with **Generate all maps**, which asks first when it would draw more than 20 world maps. Drawing a world map sets the orbit's `map` property and adds the map embed after its Up line. An existing map is replaced only through an explicit command with confirmation. Renaming a world changes only the title on its map.
 4. **Emergent play comes first.** Anything can be added during play, whether rolled on the generator tables or made by hand. Nothing in the vault has to fit the generator's file format.
@@ -107,8 +107,8 @@ Common to every note: `spacer_type`, `spacer_id`, `sector` (link; not on the sec
 | subsector | none: `spacer_id` holds the letter |
 | system | `subsector` (link), `hex`, `subsector_hex` (`B 0503`), `star`, `star_kind`, `event`, `orbit_count` |
 | orbit | `system` (link), `hex`, `orbit`, `kind` (`rocky \| gas \| habitable \| belt \| derelict`), `map` (link, once drawn) |
-| habitable orbit | `world_type`, `civilization`, `feature` |
-| mapped body | `size`, `diameter_km`, `hexes_per_edge`, `hex_km` |
+| habitable orbit | `civilization`, `feature` (either may also be added to any orbit) |
+| mapped body (rocky or habitable) | `world_type`, `size`, `diameter_km`, `hexes_per_edge`, `hex_km` |
 
 Obsidian gives each property name one type across the vault, so a name never changes type between notes. That is why subsector notes have no `subsector` property: on system notes it is a link. `hex` and `subsector_hex` are text, so `0101` keeps its leading zero.
 
@@ -116,10 +116,15 @@ Links in properties use full vault paths with the note's name as display text, e
 
 All values are ordinary editable properties. Changing `kind` or `world_type` during play is allowed, and it applies the next time the map is drawn.
 
+- `kind` says what the body is and whether it has a world map (rocky and habitable do). `world_type` decides the terrain: a habitable world's rolled planet type, or `Barren` for a rocky world, which may be changed to any type (a Frozen rocky world, say).
+- After a hand edit, the plugin keeps the note consistent: `diameter_km`, `hexes_per_edge` and `hex_km` follow `size`; a mapped world missing `size` or `world_type` gets them; the Summary is rewritten; the sector, subsector and system maps that show the item are redrawn. World maps are not redrawn; use Regenerate map.
+- A value the plugin can't use (an unknown `kind`, `world_type`, `feature`, `civilization` or `star_kind`, or a size outside 1–12) gets a notice explaining the valid values. The plugin doesn't guess a replacement.
+- **Edit orbit** sets kind, world type, size, civilization and feature together from lists of valid values, and can redraw the world map.
+
 ## 6. Note content
 
 Every generated note has:
-- a generated summary
+- a summary built from its properties, rewritten when they change
 - its map embed (full vault path)
 - navigation: up-links, plus a list of its children
 - a final `## Notes` section that belongs to the user
@@ -139,6 +144,7 @@ Generated links and embeds use full vault paths, so items with the same name nev
 | Generate new sector (asks for name, threshold) | 1 |
 | Import sector JSON | 1 |
 | Rename (current note; cascades to placeholders and map labels) | 1 |
+| Edit orbit (kind, world type, size, civilization, feature) | 1 |
 | Discover system here (empty hex: rolls on the generator tables) | 1 |
 | Add system / Add orbit (by hand, values chosen in a form) | 1 |
 | Generate map (current note) | 1 |
@@ -159,7 +165,7 @@ Generated links and embeds use full vault paths, so items with the same name nev
 
 - **Discovered systems:** run **Discover system here** on a subsector note and choose an empty hex. The plugin rolls `generateSystem` and creates the system and orbit notes with `origin: discovered`. Its map seed is fixed, like any other system's.
 - **Hand-made content:** **Add system** and **Add orbit** take values from a form and mark the notes `origin: custom`.
-- **Changed facts:** editing a property is all it takes. Map labels and drawings follow the next time they are refreshed.
+- **Changed facts:** editing a property is all it takes, by hand or with Edit orbit. The summary, derived properties and the sector, subsector and system maps follow straight away; a world map follows when it is regenerated.
 - The sector, subsector and system maps are updated to show added systems and orbits.
 
 ## 9. SVG maps

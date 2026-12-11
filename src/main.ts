@@ -17,6 +17,10 @@ import { addOrbit, addSystem, discoverSystem, isSubsectorNote, isSystemNote } fr
 import { createRenameListener, renameCurrentNote, renameSector } from "./commands/rename";
 import { sectorNoteOf, spacerType } from "./commands/sector-notes";
 import { confirmLinkUpdates } from "./ui/link-updates";
+import { editOrbit, isOrbitNote } from "./commands/edit-orbit";
+import { isQuiet, quietly } from "./vault/activity";
+import { PropertySync } from "./vault/property-sync";
+import { isRenaming } from "./vault/rename";
 import { ImportFileModal, SectorOptionsModal } from "./ui/modals";
 import { SpacerSettingTab } from "./ui/settings-tab";
 
@@ -32,9 +36,11 @@ interface Action {
 
 export default class LonerSpacerSectorPlugin extends Plugin {
 	settings: SpacerSettings = { ...DEFAULT_SETTINGS };
+	private sync!: PropertySync;
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
+		this.sync = new PropertySync(this.app, this.settings);
 		this.addSettingTab(new SpacerSettingTab(this.app, this));
 
 		const actions = this.actions();
@@ -67,7 +73,27 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 
 		this.app.workspace.onLayoutReady(() => {
 			this.registerEvent(this.app.vault.on("rename", createRenameListener(this.app, this.settings)));
+			this.registerPropertySync();
 		});
+	}
+
+	/** After a hand edit to a note's properties, keeps the note and its maps consistent. */
+	private registerPropertySync(): void {
+		const timers = new Map<string, number>();
+		this.register(() => timers.forEach((t) => window.clearTimeout(t)));
+		this.registerEvent(
+			this.app.metadataCache.on("changed", (file, _data, cache) => {
+				if (isQuiet() || isRenaming() || typeof cache.frontmatter?.spacer_type !== "string") return;
+				window.clearTimeout(timers.get(file.path));
+				timers.set(
+					file.path,
+					window.setTimeout(() => {
+						timers.delete(file.path);
+						this.sync.sync(file).catch((error: unknown) => new Notice(`Couldn't update ${file.basename}: ${error instanceof Error ? error.message : String(error)}`, 10000));
+					}, 800),
+				);
+			}),
+		);
 	}
 
 	/** Everything the plugin offers, for the command palette and the ribbon menu. */
@@ -116,6 +142,14 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 				group: "play",
 				isAvailable: (file) => isSystemNote(this.app, file),
 				run: (file) => file && addOrbit(this.app, this.settings, file),
+			},
+			{
+				id: "edit-orbit",
+				name: "Edit orbit",
+				icon: "settings-2",
+				group: "note",
+				isAvailable: (file) => isOrbitNote(this.app, file),
+				run: (file) => file && editOrbit(this.app, this.settings, this.sync, file),
 			},
 			{
 				id: "generate-map",
@@ -210,7 +244,7 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 
 		const progress = new Notice(`Importing into sector ${sector.name}…`, 0);
 		try {
-			const report = await applyMerge(this.app, sector, plan, fileName);
+			const report = await quietly(() => applyMerge(this.app, sector, plan, fileName));
 			progress.setMessage(`Redrawing maps of ${sector.name}…`);
 			await refreshMaps(this.app, this.settings, sector.sectorNote, ALL_MAPS);
 			await updateWorldTitles(this.app, this.settings, sector.sectorNote);
@@ -236,7 +270,7 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 		}
 		const progress = new Notice(`Creating sector ${plan.sector}…`, 0);
 		try {
-			await writePlan(this.app, plan, ({ done, total }) => progress.setMessage(`Creating sector ${plan.sector}: ${done} of ${total} notes`));
+			await quietly(() => writePlan(this.app, plan, ({ done, total }) => progress.setMessage(`Creating sector ${plan.sector}: ${done} of ${total} notes`)));
 			progress.hide();
 			new Notice(`Sector ${plan.sector} created: ${plan.notes.length} notes.`);
 			for (const warning of plan.warnings) new Notice(warning, 10000);

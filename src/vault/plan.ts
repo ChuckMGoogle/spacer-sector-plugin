@@ -2,12 +2,13 @@
 // into the folders, notes and front matter to create. Pure: no Obsidian API,
 // so it is tested without a vault. Writing the plan is the note writer's job.
 import type { SpacerSettings } from "../settings";
-import { formatHex, sectorHexNumber, subsectorHexLabel, toSectorHex, type LocalHex } from "../model/coordinates";
+import { sectorHexNumber, subsectorHexLabel, type LocalHex } from "../model/coordinates";
 import type { Orbit, StarSystem, Subsector } from "../model/generator";
 import { SECTOR_ID, orbitId, subsectorId, systemId } from "../model/ids";
 import { mapFileName, noteName, orbitPlaceholder, sanitizeName, subsectorPlaceholder, systemPlaceholder } from "../model/naming";
 import type { Origin, SpacerType } from "../model/types";
 import { rollBodyScale } from "../model/worlds";
+import { defaultWorldType, summaryLines } from "../model/properties";
 import { joinPath, noteLink, notePath, sectorFolders } from "./layout";
 
 export type FrontmatterValue = string | number | string[];
@@ -123,38 +124,6 @@ function withAliases(frontmatter: Record<string, FrontmatterValue>, alias: strin
 	return frontmatter;
 }
 
-function described(name: string, tags: readonly string[]): string {
-	return tags.length > 0 ? `${name} (${tags.join(", ")})` : name;
-}
-
-function systemSummary(system: StarSystem): string[] {
-	return [`**Star:** ${described(system.star.name, system.star.tags)}`, `**Event:** ${system.event.name}`];
-}
-
-function orbitSummary(orbit: Orbit): string[] {
-	const lines = [`**Orbit ${orbit.number}:** ${described(orbit.name, orbit.tags)}`];
-	if (orbit.planet) {
-		lines.push(
-			`**World type:** ${orbit.planet.name}. ${orbit.planet.description}`,
-			`**Civilization:** ${described(orbit.planet.civilization.name, orbit.planet.civilization.tags)}`,
-			`**Feature:** ${described(orbit.planet.feature.name, orbit.planet.feature.tags)}`,
-		);
-	}
-	return lines;
-}
-
-function subsectorSummary(id: string): string[] {
-	const first = toSectorHex({ subsector: id, x: 1, y: 1 });
-	const last = toSectorHex({ subsector: id, x: 8, y: 10 });
-	return [`**Subsector ${id}:** sector hexes ${formatHex(first.x, first.y)}–${formatHex(last.x, last.y)}`];
-}
-
-function sectorSummary(threshold: number | undefined): string[] {
-	const lines = ["**Subsectors:** A–P, in a 4×4 grid with A–D on the top row"];
-	if (threshold !== undefined) lines.push(`**Systems:** a hex holds a system on a d6 roll of ${threshold}${threshold < 6 ? "+" : ""}`);
-	return lines;
-}
-
 function cleanText(text: string | undefined): string | undefined {
 	const trimmed = text?.trim();
 	return trimmed ? trimmed : undefined;
@@ -202,7 +171,7 @@ export function buildSystemNote(input: SystemNoteInput): PlannedNote {
 		),
 		parentPath: input.subsectorPath,
 		mapPath: input.mapPath,
-		summary: systemSummary(system),
+		summary: summaryLines("system", { star: system.star.name, event: system.event.name }),
 		children: { heading: "Orbits", view: CHILD_VIEWS.orbits },
 		...(notesText ? { notes: notesText } : {}),
 	};
@@ -239,6 +208,9 @@ export function buildOrbitNote(input: OrbitNoteInput): PlannedNote {
 		frontmatter.world_type = orbit.planet.name;
 		frontmatter.civilization = orbit.planet.civilization.name;
 		frontmatter.feature = orbit.planet.feature.name;
+	} else {
+		const worldType = defaultWorldType(orbit.kind);
+		if (worldType) frontmatter.world_type = worldType;
 	}
 	const scale = rollBodyScale(orbit.kind, input.seed, id);
 	if (scale) Object.assign(frontmatter, scale);
@@ -251,7 +223,7 @@ export function buildOrbitNote(input: OrbitNoteInput): PlannedNote {
 		spacerId: id,
 		frontmatter: withAliases(frontmatter, input.alias),
 		parentPath: input.systemPath,
-		summary: orbitSummary(orbit),
+		summary: summaryLines("orbit", frontmatter),
 		...(notesText ? { notes: notesText } : {}),
 	};
 }
@@ -289,7 +261,7 @@ export function planSector(input: SectorInput, settings: SpacerSettings): Sector
 		spacerId: SECTOR_ID,
 		frontmatter: withAliases(sectorFrontmatter, sector !== input.name.trim() ? input.name.trim() : undefined),
 		mapPath: map("sector"),
-		summary: sectorSummary(input.threshold),
+		summary: summaryLines("sector", sectorFrontmatter),
 		children: { heading: "Subsectors", view: CHILD_VIEWS.subsectors },
 	});
 
@@ -322,7 +294,7 @@ export function planSector(input: SectorInput, settings: SpacerSettings): Sector
 			),
 			parentPath: sectorPath,
 			mapPath: map("subsector", subsector.id),
-			summary: subsectorSummary(subsector.id),
+			summary: summaryLines("subsector", { spacer_id: subsector.id }),
 			children: { heading: "Systems", view: CHILD_VIEWS.systems },
 			...(locationNotes.length > 0 ? { locationNotes } : {}),
 		});

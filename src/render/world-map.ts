@@ -1,5 +1,6 @@
 // World map: the unfolded icosahedron, its hexes coloured by terrain, a
 // title block and a legend of the terrain that appears. Pure.
+import { BARREN, defaultWorldType } from "../model/properties";
 import type { BodyScale } from "../model/worlds";
 import { faces, LAYOUT_HEIGHT, LAYOUT_WIDTH, type Vec2 } from "../worldgen/icosahedron";
 import { TERRAINS, type Terrain, type World } from "../worldgen/terrain";
@@ -40,13 +41,13 @@ interface LegendItem {
 }
 
 export function worldSubtitle(info: WorldInfo, world: World): string {
-	const type = info.kind === "habitable" ? `${info.worldType ?? "Habitable"} world` : "Rocky world";
+	const worldType = info.worldType ?? defaultWorldType(info.kind) ?? "Unknown";
 	const parts = [
-		type,
+		`${worldType} ${info.kind === "rocky" ? "rocky " : ""}world`,
 		`size ${info.scale.size}`,
 		`${fmt(info.scale.diameter_km)} km`,
 		`hexes of ${fmt(info.scale.hex_km)} km`,
-		...(info.kind === "habitable" ? [`${Math.round(world.water * 100)}% water`] : []),
+		...(worldType !== BARREN ? [`${Math.round(world.water * 100)}% water`] : []),
 		...(info.feature ? [info.feature] : []),
 	];
 	return parts.join(" · ");
