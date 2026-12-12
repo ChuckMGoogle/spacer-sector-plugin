@@ -42,6 +42,9 @@ export function readSectorContext(app: App, file: TFile): SectorContext | undefi
 		if (type === "orbit") {
 			const system = linkedFile(app, note, "system");
 			if (system) info.systemPath = system.path;
+		} else if (type === "moon" || type === "station") {
+			const planet = linkedFile(app, note, "planet");
+			if (planet) info.planetPath = planet.path;
 		}
 		notes.push(info);
 	}

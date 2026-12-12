@@ -56,7 +56,11 @@ export function renameCurrentNote(app: App, settings: SpacerSettings, file: TFil
 	new NameModal(app, {
 		title: `Rename ${note.spacerType} ${note.basename}`,
 		description: `Leave empty to go back to the placeholder name, ${placeholder ?? "its generated name"}.${
-			note.spacerType === "system" ? " Orbits still on their placeholder names follow the system's name." : ""
+			note.spacerType === "system"
+				? " Orbits still on their placeholder names follow the system's name, and their moons and stations follow them."
+				: note.spacerType === "orbit"
+					? " Moons and stations still on their placeholder names follow the planet's name."
+					: ""
 		}`,
 		value: note.basename === placeholder ? "" : note.basename,
 		placeholder: placeholder ?? "",

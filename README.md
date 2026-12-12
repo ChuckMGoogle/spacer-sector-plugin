@@ -52,12 +52,16 @@ Sectors/Alpha/
     Alpha 1303/                   one folder per system
       Alpha 1303.md               the system note
       Alpha 1303 Orbit 1.md       one note per orbit
-      Alpha 1303 Orbit 3.md
+      Alpha 1303 Orbit 3/         a planet with moons or stations
+        Alpha 1303 Orbit 3.md     the planet's note
+        Alpha 1303 Orbit 3 Moon 1.md
+        Alpha 1303 Orbit 3 Station 1.md
 ```
 
 - The sector is a 4×4 grid of subsectors, A–D on the top row. Each subsector is 8×10 hexes.
 - Hexes are numbered across the whole sector, from `0101` to `3240`. For example, hex `0503` in subsector B is sector hex `1303`. The subsector's own number is kept in the system's `subsector_hex` property, written `B 0503`.
 - Folders follow the sector's hierarchy, so Obsidian's breadcrumbs and the file explorer show where a note belongs: sector › subsector › system › orbit.
+- A planet's note moves into a folder of its own name when it gets its first moon or station, and becomes a folder note too.
 - Subsector and system notes are **folder notes**: each sits in a folder of the same name, and the folder holds the notes below it. Renaming the note renames its folder, and renaming the folder renames its note (see [Names and renames](#names-and-renames)).
 - Two systems in different subsectors may have the same name, because each subsector has its own folder. Within one folder, names must differ.
 - **Breadcrumbs open notes.** Above a note, Obsidian shows its folders. Clicking the sector, a subsector or a system there opens that note, rather than only showing the folder in the file explorer (Cmd-click or Ctrl-click opens a new tab). Other folders behave as usual. On a sector, subsector or system note, the breadcrumb for the note's own folder is hidden, since it would repeat the title beside it.
@@ -84,6 +88,9 @@ Every command is in the command palette and in the ribbon menu. The ribbon menu 
 | Discover system here | a subsector note | You choose an empty hex. The plugin rolls a system there with the generator's tables. The new notes get `origin: discovered`. |
 | Add system | a subsector note | Adds a system with the hex, name, star and event you choose. Its notes get `origin: custom`. |
 | Add orbit | a system note | Adds an orbit with the number, name, kind and other values you choose. The new note gets `origin: custom`, and the system's `orbit_count` goes up. |
+| Roll moons | a gas giant, rocky or habitable planet's note, once | Rolls the planet's moons with the [house rules](#moons-and-stations), and a gas giant's rings. Sets `moon_count`, even when there are none. |
+| Add moon | a gas giant, rocky or habitable planet's note | Adds a moon with the number, name, kind and size you choose. |
+| Add station | any orbit's note | Adds a station, or a network of satellites, with the role you choose. |
 | Edit system | a system note | Changes the star, its star kind and the event together. Choosing a star from the table sets its star kind too. |
 | Edit orbit | an orbit note | Changes the orbit's kind, world type, size, civilization and feature together, from lists of valid values. It can also redraw the world map. |
 | Generate map | any note with a map | Draws the note's map. For a world whose map already exists, it tells you to use Regenerate map. |
@@ -150,8 +157,33 @@ The star table: Red Dwarf (`red`), Yellow Star (`yellow`), Blue Giant (`blue`), 
 | `civilization` | Yes | `Pre-Industrial`, `Early Industrial`, `Spacefaring`, `Advanced Spacefaring`, `Post-Civilization`, `Alien Civilization` | Rolled for habitable worlds. You may add it to any orbit. |
 | `feature` | Yes | `Massive Mountain Ranges`, `Extensive Cave Networks`, `Vibrant Alien Flora`, `Abundant Water Sources`, `Harsh Weather Conditions`, `Floating Cities or Habitats` | Rolled for habitable worlds. You may add it to any orbit. On a world it changes the map. See [World maps](#world-maps). |
 | `map` | **No** | | A link to the world map, set when the map is drawn. |
+| `moon_count` | No, it is kept up to date | | Set by Roll moons, raised by Add moon and lowered when you delete a moon note. Missing until moons are rolled or added. |
+| `rings` | Yes | Text | A gas giant's rings, as rolled with its moons, e.g. `Bright, Icy`. |
 
 Values are case-sensitive and must be spelled as shown: `Frozen`, not `frozen`. The quickest way to get them right is **Edit orbit**, which offers only valid values.
+
+### Moon note
+
+A moon has `planet`, `system`, `hex` and `orbit` like an orbit, plus:
+
+| Property | Change it? | Valid values | Notes |
+|---|---|---|---|
+| `planet` | **No** | | A link to the planet's note. |
+| `moon` | **No** | | The moon's number, counted outward from the planet. |
+| `kind` | Yes | `barren`, `ice`, `volcanic`, `asteroid`, `habitable`, `outpost` | Barren, ice, volcanic and habitable moons have world maps. |
+| `world_type` | Yes | as for orbits | Barren moons are `Barren`, ice moons `Frozen`, volcanic moons `Exotic`; habitable moons roll theirs. |
+| `size` | Yes | 1 Small, 2 Medium, 3 Large, 4 Major (any whole number up to 12 works) | Moons with world maps only. `diameter_km`, `hexes_per_edge` and `hex_km` follow, as for orbits. |
+| `civilization`, `feature` | Yes | as for orbits | Rolled for habitable moons. |
+
+### Station note
+
+| Property | Change it? | Valid values | Notes |
+|---|---|---|---|
+| `planet` | **No** | | A link to the planet's note. |
+| `station` | **No** | | The station's number. Stations are numbered apart from moons and orbit closer in than Moon 1. |
+| `kind` | **No** | `station` | |
+| `role` | Yes | Any text | What it is: an orbital station, a shipyard, a communications network… |
+| `count` | Yes | A number or text | For a network of satellites: how many, such as `40` or `about 40`. |
 
 ### kind and world_type
 
@@ -230,6 +262,21 @@ Things to know:
 - **Explore all,** on the sector note of a revealed sector, creates every remaining note in one go, after asking. The sector then counts as fully rolled: `exploration` and `empty_hexes` are removed, and the hidden contents file goes to the trash.
 - **Importing into an existing exploration sector** is refused. To use a generator file that way, import it as a new sector and choose **Rolled, revealed as explored**.
 
+## Moons and stations
+
+The game's tables don't cover moons, so the plugin uses **house rules** in the same style, until the game's author decides otherwise. They are in [docs/moon-rules-proposal.md](docs/moon-rules-proposal.md). In short:
+
+- **How many**, on a d6: a gas giant has as many moons as the die shows. A rocky or habitable planet has none on 1–3, one on 4–5, two on 6. Belts and derelicts have none.
+- **What each moon is**, on a d6: Barren, Ice, Volcanic, Captured Asteroid, Habitable or Outpost/Artifact. A habitable moon rolls its world type, civilization and feature on the habitable planet tables.
+- **How big**, on a d6: Small (1–2), Medium (3–4), Large (5) or Major (6). Captured asteroids are tiny, and outposts have no size.
+- **Rings:** a gas giant has rings on a 5–6, with a d6 for what they are like.
+
+Moons are rolled one planet at a time with **Roll moons**, when you want to know. **Add moon** makes one by hand.
+
+**Stations and satellites** are never rolled: **Add station** adds one, with a role such as orbital station, shipyard or communications network. A network of satellites is one station note with a `count`, not one note per satellite.
+
+A planet's first moon or station moves its note into a folder of its own name, beside the other orbits, and gives it a **Moons** section listing what is around it. Moons with a surface (barren, ice, volcanic, habitable) get world maps with **Generate map**, like rocky worlds.
+
 ## Maps
 
 Maps are SVG files in the sector's `Maps` folder, or in a shared folder if you set one in [Settings](#settings). Map files are named by fixed identifiers, such as `Alpha system 1303.svg`, so naming a system doesn't rename its map.
@@ -290,6 +337,7 @@ To name something, rename its note. You can use the **Rename** command, or renam
 - Obsidian updates links to the note, and the plugin puts the new name into the display text of its own links, which Obsidian leaves alone.
 - The maps that show the item are redrawn with the new name, and a world map's title changes to match. The terrain stays the same.
 - **Naming a system renames its orbits that are still on placeholders:** `Alpha 1303 Orbit 3` becomes `Kestrel Orbit 3`. Orbits you've named keep their names.
+- **Naming a planet renames its moons and stations that are still on placeholders** in the same way: `Kestrel Orbit 3 Moon 1` becomes `Haven Moon 1`. Naming the system carries all the way down.
 - Renaming with the **Rename** command and an empty name returns the note to its placeholder.
 - **A subsector or system note and its folder stay together.** Rename either one, in Obsidian or with **Rename**, and the plugin renames the other to match.
 
@@ -339,11 +387,13 @@ The Summary belongs to the plugin. Put your own text in `## Notes`, or rename th
 **I moved a note out of the sector folder, or removed its `sector` property.**
 The plugin finds a note's sector through its `sector` link, and lists a sector's notes by looking inside its folder. A note outside the folder, or without the link, drops off the maps and out of the commands. Move it back, or restore the link, to bring it back.
 
-**I deleted an orbit or system note.**
+**I deleted an orbit, system, moon or station note.**
 The plugin tidies up after it:
 
 - **An orbit:** its world map file goes to the trash, its system's `orbit_count` is lowered, and the system, subsector and sector maps are redrawn without it.
-- **A system:** its system map goes to the trash and the subsector and sector maps are redrawn. If it had orbit notes, the plugin asks whether to delete them, and their world maps, too. Orbit notes you keep no longer appear on any map, because they have no system.
+- **A system:** its system map goes to the trash and the subsector and sector maps are redrawn. If it had orbit notes, the plugin asks whether to delete them, with their moons and stations and their world maps, too. Notes you keep no longer appear on any map, because they have no system.
+- **A planet with moons or stations:** as for an orbit, and the plugin asks whether to delete its moons and stations too. Folders left empty go as well.
+- **A moon:** its world map goes to the trash and its planet's `moon_count` is lowered. A station needs no tidying.
 - **The whole sector folder:** nothing is tidied up; everything goes with the folder.
 
 Files go to the trash following Obsidian's setting for deleted files (**Settings → Files and links → Deleted files**), so you can restore them from there. Restoring a note doesn't restore its map or orbit count: run **Generate map** on it, and the next Add orbit or edit puts the count right. Subsector and sector notes are part of the sector's structure: don't delete them on their own.

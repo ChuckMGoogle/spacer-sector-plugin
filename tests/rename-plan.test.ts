@@ -226,3 +226,66 @@ describe("sectors made before the nested layout", () => {
 		expect("renames" in plan && plan.renames.every((r) => r.from.endsWith(".md"))).toBe(true);
 	});
 });
+
+describe("planets with moons and stations", () => {
+	// Alpha 0501/Alpha 0501 Orbit 1/ holds the planet, two moons (one named) and a station.
+	const P = `${A}/Alpha 0501/Alpha 0501 Orbit 1`;
+	const withMoons = (): NoteInfo[] => {
+		const notes = sector().filter((n) => n.spacerId !== "0501-1");
+		const system = find(notes, "0501");
+		const planet = at(P, "Alpha 0501 Orbit 1", "orbit", "0501-1", system.path);
+		const around = (basename: string, id: string, type = "moon") => ({ ...at(P, basename, type, id), planetPath: planet.path });
+		return [...notes, planet, around("Alpha 0501 Orbit 1 Moon 1", "0501-1-m1"), around("Selene", "0501-1-m2"), around("Alpha 0501 Orbit 1 Station 1", "0501-1-s1", "station")];
+	};
+
+	it("gives moons and stations placeholders under their planet", () => {
+		const notes = withMoons();
+		expect(placeholderOf(find(notes, "0501-1-m2"), notes, "Alpha")).toBe("Alpha 0501 Orbit 1 Moon 2");
+		expect(placeholderOf(find(notes, "0501-1-s1"), notes, "Alpha")).toBe("Alpha 0501 Orbit 1 Station 1");
+	});
+
+	it("renaming a planet renames its folder, and its unnamed moons and stations follow", () => {
+		const notes = withMoons();
+		const plan = planItemRename(find(notes, "0501-1"), "Arcadia", notes, "Alpha");
+		if ("error" in plan) throw new Error(plan.error);
+		const H = `${A}/Alpha 0501/Arcadia`;
+		expect("renames" in plan && plan.renames).toEqual([
+			{ from: P, to: H },
+			{ from: `${P}/Alpha 0501 Orbit 1.md`, to: `${H}/Arcadia.md` },
+			{ from: `${P}/Alpha 0501 Orbit 1 Moon 1.md`, to: `${H}/Arcadia Moon 1.md` },
+			{ from: `${P}/Alpha 0501 Orbit 1 Station 1.md`, to: `${H}/Arcadia Station 1.md` },
+		]);
+	});
+
+	it("renaming the system carries through to its orbits' moons", () => {
+		const notes = withMoons();
+		const plan = planItemRename(find(notes, "0501"), "Kestrel", notes, "Alpha");
+		const K = `${A}/Kestrel`;
+		expect("renames" in plan && plan.renames).toEqual([
+			{ from: `${A}/Alpha 0501`, to: K },
+			{ from: `${A}/Alpha 0501/Alpha 0501.md`, to: `${K}/Kestrel.md` },
+			{ from: `${A}/Alpha 0501/Alpha 0501 Orbit 3.md`, to: `${K}/Kestrel Orbit 3.md` },
+			{ from: P, to: `${K}/Kestrel Orbit 1` },
+			{ from: `${P}/Alpha 0501 Orbit 1.md`, to: `${K}/Kestrel Orbit 1/Kestrel Orbit 1.md` },
+			{ from: `${P}/Alpha 0501 Orbit 1 Moon 1.md`, to: `${K}/Kestrel Orbit 1/Kestrel Orbit 1 Moon 1.md` },
+			{ from: `${P}/Alpha 0501 Orbit 1 Station 1.md`, to: `${K}/Kestrel Orbit 1/Kestrel Orbit 1 Station 1.md` },
+		]);
+	});
+
+	it("a moon is renamed on its own, in its planet's folder", () => {
+		const notes = withMoons();
+		const plan = planItemRename(find(notes, "0501-1-m1"), "Phobos", notes, "Alpha");
+		expect("renames" in plan && plan.renames).toEqual([{ from: `${P}/Alpha 0501 Orbit 1 Moon 1.md`, to: `${P}/Phobos.md` }]);
+		expect(planItemRename(find(notes, "0501-1-m1"), "selene", notes, "Alpha")).toHaveProperty("error");
+	});
+
+	it("renaming the sector reaches placeholder moons inside renamed folders", () => {
+		const plan = planSectorRename({ oldName: "Alpha", newName: "Beta", root: R, notes: withMoons(), mapPaths: [], sharedMapsFolder: "" });
+		if ("error" in plan) throw new Error(plan.error);
+		const B = `Sectors/Beta/Jewell/Beta 0501/Beta 0501 Orbit 1`;
+		expect(plan.renames).toContainEqual({ from: P, to: B });
+		expect(plan.renames).toContainEqual({ from: `${P}/Alpha 0501 Orbit 1 Moon 1.md`, to: `${B}/Beta 0501 Orbit 1 Moon 1.md` });
+		expect(plan.renames).toContainEqual({ from: `${P}/Alpha 0501 Orbit 1 Station 1.md`, to: `${B}/Beta 0501 Orbit 1 Station 1.md` });
+		expect(plan.renames.some((r) => r.from.endsWith("Selene.md"))).toBe(false);
+	});
+});

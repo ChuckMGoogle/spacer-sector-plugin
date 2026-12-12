@@ -1,7 +1,8 @@
 // After sector notes are deleted: their map files go too, systems that lost
-// orbits get their orbit_count lowered, and the maps that showed them are
-// redrawn. A deleted system's orbit notes are deleted only if the user agrees.
-import { Notice, TFile, normalizePath, type App, type CachedMetadata } from "obsidian";
+// orbits get their orbit_count lowered, planets that lost moons their
+// moon_count, and the maps that showed them are redrawn. The notes below a
+// deleted system or planet are deleted only if the user agrees.
+import { Notice, TFile, TFolder, normalizePath, type App, type CachedMetadata } from "obsidian";
 import type { SpacerSettings } from "../settings";
 import { mapsShowing, type MapSelection } from "../render/targets";
 import { confirm } from "../ui/modals";
@@ -56,11 +57,11 @@ export function createDeleteListener(app: App, settings: SpacerSettings): (file:
 					removedMaps++;
 				}
 			}
-			for (const { path, count } of plan.orbitCounts) {
-				const system = app.vault.getAbstractFileByPath(path);
-				if (system instanceof TFile) {
-					await app.fileManager.processFrontMatter(system, (fm: Record<string, unknown>) => {
-						if (fm.orbit_count !== count) fm.orbit_count = count;
+			for (const { path, key, count } of plan.counts) {
+				const parent = app.vault.getAbstractFileByPath(path);
+				if (parent instanceof TFile) {
+					await app.fileManager.processFrontMatter(parent, (fm: Record<string, unknown>) => {
+						if (fm[key] !== count) fm[key] = count;
 					});
 				}
 			}
@@ -70,25 +71,32 @@ export function createDeleteListener(app: App, settings: SpacerSettings): (file:
 		const what = deleted.length === 1 ? (deleted[0]?.path.split("/").pop()?.replace(/\.md$/, "") ?? "note") : plural(deleted.length, "note");
 		const parts = [];
 		if (removedMaps > 0) parts.push(`${plural(removedMaps, "map file")} moved to the trash`);
-		if (plan.orbitCounts.length > 0) parts.push(`orbit count updated on ${plural(plan.orbitCounts.length, "system")}`);
+		const orbitCounts = plan.counts.filter((c) => c.key === "orbit_count").length;
+		const moonCounts = plan.counts.length - orbitCounts;
+		if (orbitCounts > 0) parts.push(`orbit count updated on ${plural(orbitCounts, "system")}`);
+		if (moonCounts > 0) parts.push(`moon count updated on ${plural(moonCounts, "planet")}`);
 		if (parts.length > 0) new Notice(`Deleted ${what}: ${parts.join(", ")}, maps redrawn.`);
 
 		const orphans = plan.orphans.map((p) => app.vault.getAbstractFileByPath(p)).filter((f): f is TFile => f instanceof TFile);
 		if (orphans.length === 0) return;
 		const ok = await confirm(
 			app,
-			`Delete the orbits of ${what} too?`,
-			`${plural(orphans.length, "orbit note")} of the deleted system remain. Without their system they no longer appear on any map. Delete them, and their world maps, too? They go to the trash, following Obsidian's setting for deleted files.`,
-			"Delete orbits",
+			`Delete what was around ${what} too?`,
+			`${plural(orphans.length, "note")} below it remain: orbits, moons or stations. Without it they no longer appear on any map. Delete them, and their world maps, too? They go to the trash, following Obsidian's setting for deleted files.`,
+			"Delete them",
 		);
-		const folder = orphans[0]?.parent;
+		const folders = [...new Set(orphans.map((f) => f.parent).filter((f): f is TFolder => f instanceof TFolder))];
 		if (!ok) {
-			new Notice(`The orbit notes were kept, in ${folder?.path ?? root}.`);
+			new Notice(`The notes were kept, in ${folders[0]?.path ?? root}.`);
 			return;
 		}
-		for (const orbit of orphans) await app.fileManager.trashFile(orbit);
-		// The system's folder held only the system and its orbits: once empty, it goes too.
-		if (folder && folder.children.length === 0) await app.fileManager.trashFile(folder);
+		for (const orphan of orphans) await app.fileManager.trashFile(orphan);
+		// Folders that held only these notes go too, deepest first: a planet's folder, then its system's.
+		const emptied = new Set<TFolder>();
+		for (const folder of folders) for (let f: TFolder | null = folder; f && f.path.startsWith(`${root}/`); f = f.parent) emptied.add(f);
+		for (const folder of [...emptied].sort((a, b) => b.path.length - a.path.length)) {
+			if (folder.children.length === 0) await app.fileManager.trashFile(folder);
+		}
 	};
 
 	const process = async () => {
@@ -112,7 +120,7 @@ export function createDeleteListener(app: App, settings: SpacerSettings): (file:
 		const fm = prevCache?.frontmatter;
 		const type = fm?.spacer_type;
 		const id = fm?.spacer_id;
-		if ((type !== "orbit" && type !== "system") || (typeof id !== "string" && typeof id !== "number")) return;
+		if (!["orbit", "system", "moon", "station"].includes(String(type)) || (typeof id !== "string" && typeof id !== "number")) return;
 		const link = prevCache?.frontmatterLinks?.find((l) => l.key === "sector");
 		const sector = link ? app.metadataCache.getFirstLinkpathDest(link.link, file.path) : null;
 		if (!sector) return;
