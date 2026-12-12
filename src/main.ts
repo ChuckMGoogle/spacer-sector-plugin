@@ -85,6 +85,10 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 			exploreHex: (note, at) => exploreHex(this.app, this.settings, note, at),
 			discoverSystem: (note, at) => discoverSystem(this.app, this.settings, note, at),
 			addSystem: (note, at) => addSystem(this.app, this.settings, note, at),
+			addMoon: (note) => addMoon(this.app, this.settings, note),
+			canAddMoon: (note) => canHoldMoons(this.app, note),
+			addStation: (note) => addStation(this.app, this.settings, note),
+			rollMoons: { isAvailable: (note) => canRollMoons(this.app, note), run: (note) => rollMoonsFor(this.app, this.settings, note) },
 		});
 
 		this.app.workspace.onLayoutReady(() => {

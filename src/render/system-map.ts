@@ -19,6 +19,28 @@ const AXIS = 130;
 /** Where orbit slots sit, for finding the one under a click. */
 export const SYSTEM_GEOMETRY = { left: MARGIN + STAR_SLOT, slot: SLOT, perRow: PER_ROW, axis: AXIS, row: ROW } as const;
 
+/** Under a planet: a dot per moon, then a small square per station, each run cut short with "+n". */
+function satelliteDots(moons: number, stations: number, cx: number, y: number): string {
+	if (moons + stations === 0) return "";
+	const STEP = 6;
+	const parts: string[] = [];
+	let x = 0;
+	const run = (count: number, max: number, mark: (x: number) => string) => {
+		if (count === 0) return;
+		if (parts.length > 0) x += 4;
+		for (let i = 0; i < Math.min(count, max); i++, x += STEP) parts.push(mark(x));
+		if (count > max) {
+			parts.push(text(`+${count - max}`, { x: x - 2, y: y + 3, "font-size": 8, fill: PALETTE.dimText }));
+			x += 12;
+		}
+	};
+	run(moons, 5, (at) => el("circle", { cx: at, cy: y, r: 2.2, fill: PALETTE.text }));
+	run(stations, 3, (at) => el("rect", { x: at - 2, y: y - 2, width: 4, height: 4, fill: PALETTE.dimText }));
+	// Centre the row under the planet.
+	const shift = cx - (x - STEP) / 2;
+	return el("g", { class: "satellites", "data-moons": moons, "data-stations": stations, transform: `translate(${Math.round(shift * 100) / 100} 0)` }, parts.join(""));
+}
+
 export function renderSystemMap(model: MapModel, hex: string): string {
 	const system = model.systems.find((s) => s.hex === hex);
 	if (!system) throw new Error(`No system at ${hex}`);
@@ -38,6 +60,7 @@ export function renderSystemMap(model: MapModel, hex: string): string {
 			{ id: `orbit-${orbit.number}`, "data-orbit": orbit.number, "data-kind": orbit.kind, "data-name": orbit.label },
 			text(String(orbit.number), { x: cx, y: cy - 42, "text-anchor": "middle", "font-size": 12, fill: PALETTE.dimText }) +
 				orbitGlyph(orbit.kind, cx, cy, 14) +
+				satelliteDots(orbit.moons, orbit.stations, cx, cy + 24) +
 				text(label, {
 					id: `label-orbit-${orbit.number}`,
 					x: cx,

@@ -96,8 +96,10 @@ describe("map files", () => {
 
 	it("selects the maps that show an item", () => {
 		expect(mapsShowing("C")).toEqual({ sector: true, subsectors: ["C"] });
-		expect(mapsShowing("1303")).toEqual({ sector: true, subsectors: ["B"], systems: ["1303"] });
-		expect(mapsShowing("1303-2")).toEqual({ subsectors: ["B"], systems: ["1303"] });
+		expect(mapsShowing("1303")).toEqual({ sector: true, subsectors: ["B"], systems: ["1303"], planetsOf: ["1303"] });
+		expect(mapsShowing("1303-2")).toEqual({ subsectors: ["B"], systems: ["1303"], planets: ["1303-2"] });
+		expect(mapsShowing("1303-2-m1")).toEqual({ systems: ["1303"], planets: ["1303-2"] });
+		expect(mapsShowing("1303-2-s1")).toEqual({ systems: ["1303"], planets: ["1303-2"] });
 		expect(ownMap("S")).toEqual({ sector: true });
 		expect(ownMap("1303-2")).toBeUndefined();
 		const paths = mapFiles(model, "M", mapsShowing(kestrel.hex)).map((f) => f.path);

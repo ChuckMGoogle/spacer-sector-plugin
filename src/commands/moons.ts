@@ -10,7 +10,10 @@ import { planMoons, planStation, type AddedAroundPlanet, type Planet } from "../
 import { withMoonViews } from "../vault/base";
 import { CHILD_VIEWS } from "../vault/plan";
 import { renameAll } from "../vault/rename";
-import { findSection, insertSectionBefore } from "../vault/sections";
+import { findSection, insertSectionBefore, replaceSectionBody } from "../vault/sections";
+import { mapsFolderFor } from "../vault/maps";
+import { mapFileName } from "../model/naming";
+import { joinPath } from "../vault/layout";
 import { ancestor, createNotes } from "../vault/writer";
 import { AddMoonModal, AddStationModal } from "../ui/forms";
 import { additionFor, type Addition } from "./additions";
@@ -105,11 +108,8 @@ async function addAroundPlanet(app: App, settings: SpacerSettings, file: TFile, 
 		ancestors.push(ancestor(systemPath, subsectorFile?.path ?? sectorPath), ancestor(added.planetPath, systemPath));
 		const created = await createNotes(app, added.notes, ancestors, addition.basePath);
 
-		await app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-			for (const [key, value] of Object.entries(properties)) if (value !== undefined) fm[key] = value;
-		});
-		await addMoonsSection(app, file, addition.basePath);
-		await redrawFor(app, settings, addition.context.sectorNote, `${context.planet.hex}-${context.planet.orbit}`);
+		await setProperties(app, file, properties);
+		await finishPlanet(app, settings, file, context);
 		return created;
 	} catch (error) {
 		new Notice(`Couldn't add to ${file.basename}: ${error instanceof Error ? error.message : String(error)}`, 10000);
@@ -117,12 +117,51 @@ async function addAroundPlanet(app: App, settings: SpacerSettings, file: TFile, 
 	}
 }
 
-/** Gives a planet note its Moons section, and the sector's .base file the view it embeds. */
-async function addMoonsSection(app: App, planet: TFile, basePath: string): Promise<void> {
+/** Sets a planet's properties and waits until Obsidian has indexed them, so the maps drawn next see them. */
+async function setProperties(app: App, file: TFile, properties: Record<string, unknown>): Promise<void> {
+	const entries = Object.entries(properties).filter(([, v]) => v !== undefined);
+	if (entries.length === 0) return;
+	const indexed = new Promise<void>((resolve) => {
+		const ref = app.metadataCache.on("changed", (changed) => {
+			if (changed !== file) return;
+			app.metadataCache.offref(ref);
+			resolve();
+		});
+		window.setTimeout(() => {
+			app.metadataCache.offref(ref);
+			resolve();
+		}, 2000);
+	});
+	await app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+		for (const [key, value] of entries) fm[key] = value;
+	});
+	await indexed;
+}
+
+/** Draws the planet's moon map, then gives its note the Moons section that shows it. */
+async function finishPlanet(app: App, settings: SpacerSettings, file: TFile, context: PlanetContext): Promise<void> {
+	const { addition, planet } = context;
+	const planetId = `${planet.hex}-${planet.orbit}`;
+	await redrawFor(app, settings, addition.context.sectorNote, planetId);
+	const mapPath = joinPath(mapsFolderFor(settings, addition.context.root), mapFileName(addition.add.sector, "moons", planetId));
+	await addMoonsSection(app, file, addition.basePath, mapPath);
+}
+
+/**
+ * Gives a planet note its Moons section, with its moon map and the list of
+ * what is around it, and the sector's .base file the view the list embeds.
+ */
+async function addMoonsSection(app: App, planet: TFile, basePath: string, mapPath: string): Promise<void> {
 	const base = app.vault.getAbstractFileByPath(normalizePath(basePath));
 	if (base instanceof TFile) await app.vault.process(base, withMoonViews);
-	const embed = `![[${basePath.replace(/\.base$/, "")}.base#${CHILD_VIEWS.moons}]]`;
-	await app.vault.process(planet, (text) => (findSection(text, MOONS_HEADING) ? text : insertSectionBefore(text, MOONS_HEADING, embed, "Notes")));
+	const map = `![[${mapPath}]]`;
+	const list = `![[${basePath.replace(/\.base$/, "")}.base#${CHILD_VIEWS.moons}]]`;
+	await app.vault.process(planet, (text) => {
+		const section = findSection(text, MOONS_HEADING);
+		if (!section) return insertSectionBefore(text, MOONS_HEADING, `${map}\n\n${list}`, "Notes");
+		// A section from before moon maps: the map goes at its top.
+		return section.text.includes(map) ? text : replaceSectionBody(text, MOONS_HEADING, `${map}\n\n${section.text}`);
+	});
 }
 
 export function rollMoonsFor(app: App, settings: SpacerSettings, file: TFile): void {
@@ -136,8 +175,9 @@ export function rollMoonsFor(app: App, settings: SpacerSettings, file: TFile): v
 	const properties: Record<string, unknown> = { moon_count: count, ...(rolled.rings ? { rings: rolled.rings } : {}) };
 	void (async () => {
 		if (moons.length === 0) {
-			// No moons: the planet stays as it is, apart from the record that it was rolled.
-			await app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => Object.assign(fm, properties));
+			// No moons: the planet stays where it is, with a map that says so.
+			await setProperties(app, file, properties);
+			await finishPlanet(app, settings, file, context);
 			new Notice(`${file.basename} has no moons${rolled.rings ? `, but it has rings: ${rolled.rings}` : ""}.`);
 			return;
 		}

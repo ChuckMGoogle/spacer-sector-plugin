@@ -1,18 +1,25 @@
 // Clicking a sector map embedded in a note opens the subsector clicked. On a
 // subsector map, clicking a hex opens its system, or a menu of what can be
 // done there: explore it, or add a system. On a system map, clicking an orbit
-// opens its note.
+// opens its note. On a moon map, clicking a moon or station opens its note,
+// and clicking empty space offers to add one.
 import { Keymap, Menu, TFile, type App, type Plugin } from "obsidian";
 import type { SpacerSettings } from "../settings";
 import { sectorHexNumber, subsectorHexLabel, type LocalHex } from "../model/coordinates";
 import { emptyHexesOf, explorationOf } from "../model/exploration";
-import { hexUnder, mapInfo, orbitSlotUnder } from "../render/map-hit";
+import { bodyUnder, hexUnder, mapInfo, orbitSlotUnder } from "../render/map-hit";
 import { mapsFolderFor } from "../vault/maps";
 
 export interface HexActions {
 	exploreHex: (subsectorNote: TFile, at: LocalHex) => void;
 	discoverSystem: (subsectorNote: TFile, at: LocalHex) => void;
 	addSystem: (subsectorNote: TFile, at: LocalHex) => void;
+	/** On a moon map's empty space. Roll moons is offered only where it applies. */
+	addMoon: (planetNote: TFile) => void;
+	/** Belts and derelicts have no moons, only stations. */
+	canAddMoon: (planetNote: TFile) => boolean;
+	addStation: (planetNote: TFile) => void;
+	rollMoons?: { isAvailable: (planetNote: TFile) => boolean; run: (planetNote: TFile) => void };
 }
 
 const CLICKABLE = "spacer-map-clickable";
@@ -24,8 +31,8 @@ function embeddedFile(app: App, img: HTMLImageElement): TFile | undefined {
 	const target = link.replace(/#.*$/, "");
 	const source = app.workspace.getActiveFile()?.path ?? "";
 	const file = app.metadataCache.getFirstLinkpathDest(target, source);
-	// Sector, subsector and system maps only, by their fixed file names.
-	return file instanceof TFile && / (sector|subsector [A-P]|system \d{4})$/.test(file.basename) ? file : undefined;
+	// Sector, subsector, system and moon maps only, by their fixed file names.
+	return file instanceof TFile && / (sector|subsector [A-P]|system \d{4}|moons \d{4}-\d+)$/.test(file.basename) ? file : undefined;
 }
 
 export function registerMapClicks(plugin: Plugin, settings: SpacerSettings, actions: HexActions): void {
@@ -87,6 +94,10 @@ export function registerMapClicks(plugin: Plugin, settings: SpacerSettings, acti
 					if (slot !== undefined) openOrbit(event, sectorNote, info.hex, info.orbits[slot]!);
 					return;
 				}
+				if (info.kind === "moons") {
+					clickMoonMap(event, sectorNote, info.planet, bodyUnder(info.bodies, x, y));
+					return;
+				}
 				const local = hexUnder(info.kind, x, y, info.kind === "subsector" ? info.subsector : undefined);
 				if (!local) return;
 				if (info.kind === "sector") openSubsector(event, sectorNote, local);
@@ -103,6 +114,22 @@ export function registerMapClicks(plugin: Plugin, settings: SpacerSettings, acti
 	const openSubsector = (event: MouseEvent, sectorNote: TFile, local: LocalHex) => {
 		const subsectorNote = noteById(sectorNote.parent?.path ?? "", "subsector", local.subsector);
 		if (subsectorNote) void app.workspace.getLeaf(Keymap.isModEvent(event)).openFile(subsectorNote);
+	};
+
+	/** A moon or station opens its note, the planet its own; empty space offers to add one. */
+	const clickMoonMap = (event: MouseEvent, sectorNote: TFile, planetId: string, key: string | undefined) => {
+		const root = sectorNote.parent?.path ?? "";
+		const planet = noteById(root, "orbit", planetId);
+		if (!planet) return;
+		const open = (note: TFile | undefined) => note && void app.workspace.getLeaf(Keymap.isModEvent(event)).openFile(note);
+		if (key === "planet") return open(planet);
+		if (key) return open(noteById(root, key.startsWith("m") ? "moon" : "station", `${planetId}-${key}`));
+		const menu = new Menu();
+		menu.addItem((item) => item.setTitle(planet.basename).setIsLabel(true));
+		if (actions.rollMoons?.isAvailable(planet)) menu.addItem((item) => item.setTitle("Roll moons").setIcon("dices").onClick(() => actions.rollMoons?.run(planet)));
+		if (actions.canAddMoon(planet)) menu.addItem((item) => item.setTitle("Add moon").setIcon("moon").onClick(() => actions.addMoon(planet)));
+		menu.addItem((item) => item.setTitle("Add station").setIcon("satellite").onClick(() => actions.addStation(planet)));
+		menu.showAtMouseEvent(event);
 	};
 
 	const openOrbit = (event: MouseEvent, sectorNote: TFile, hex: string, orbit: number) => {

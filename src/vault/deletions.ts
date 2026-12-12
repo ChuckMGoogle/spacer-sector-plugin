@@ -18,13 +18,17 @@ interface Deleted extends NoteRef {
 function merge(selections: MapSelection[]): MapSelection {
 	const subsectors = new Set<string>();
 	const systems = new Set<string>();
+	const planets = new Set<string>();
+	const planetsOf = new Set<string>();
 	let sector = false;
 	for (const s of selections) {
 		sector ||= s.sector === true;
 		if (s.subsectors && s.subsectors !== "all") for (const id of s.subsectors) subsectors.add(id);
 		if (s.systems && s.systems !== "all") for (const id of s.systems) systems.add(id);
+		if (s.planets && s.planets !== "all") for (const id of s.planets) planets.add(id);
+		for (const hex of s.planetsOf ?? []) planetsOf.add(hex);
 	}
-	return { sector, subsectors, systems };
+	return { sector, subsectors, systems, planets, planetsOf };
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
