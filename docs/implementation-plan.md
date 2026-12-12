@@ -335,7 +335,7 @@ Users can copy and edit them. This requires an Obsidian version with the Bases c
 - Final ranges for size and water fraction, after seeing the first maps.
 - Which zoom-and-pan map plugin to target in phase 3.
 - Whether to add a best-effort export to the web generator later.
-- **Moons** need a fuller design. At a minimum, a system or orbit note lists its moons as links. Better: an SVG map of the planet with its moons, each clickable to open its note, with breadcrumbs as the complement. To settle: where moon notes live (in the system folder, or the planet becomes a folder note), naming, and which tables roll them.
+- **Moons** need a fuller design. At a minimum, a system or orbit note lists its moons as links. Better: an SVG map of the planet with its moons, each clickable to open its note, with breadcrumbs as the complement. To settle: where moon notes live (in the system folder, or the planet becomes a folder note) and naming. Proposed rolling rules, awaiting the author's feedback: [moon-rules-proposal.md](moon-rules-proposal.md).
 - **Clickable maps.** The sector map opens a subsector on click, the subsector map a system or a hex menu, the system map an orbit (done). Moon maps would follow the same pattern.
 
 ## 15. Waiting room
