@@ -3,7 +3,7 @@
 import { formatHex, toSectorHex } from "./coordinates";
 import { orbitKinds, starKinds, tables, type OrbitKind, type StarKind } from "./generator";
 import { bodyScale, hasWorldMap, rollBodyScale, type BodyScale } from "./worlds";
-import { MOON_SIZES, MOON_TABLE, defaultMoonWorldType, hasMoonMap, moonKinds } from "./moons";
+import { MOON_SIZES, defaultMoonWorldType, hasMoonMap, moonKindName, moonKinds } from "./moons";
 
 export type Properties = Record<string, unknown>;
 /** Changes to make: a value to set, or undefined to remove the property. */
@@ -168,10 +168,17 @@ function worldLines(fm: Properties): string[] {
 	return lines;
 }
 
+/** Traits as typed: a list, or a single text. */
+function traitsOf(fm: Properties): string[] {
+	const value = fm.traits;
+	if (Array.isArray(value)) return value.map((v) => text(v)).filter((v): v is string => v !== undefined);
+	const single = text(value);
+	return single ? [single] : [];
+}
+
 function moonSummary(fm: Properties): string[] {
 	const kind = text(fm.kind) ?? "";
-	const row = MOON_TABLE.find((m) => m.kind === kind);
-	const lines = [`**Moon ${text(fm.moon) ?? "?"}:** ${row ? described(row.name, row.tags) : kind}`, ...worldLines(fm)];
+	const lines = [`**Moon ${text(fm.moon) ?? "?"}:** ${described(moonKindName(kind) ?? kind, traitsOf(fm))}`, ...worldLines(fm)];
 	const size = sizeOf(fm);
 	if (size !== undefined && hasMoonMap(fm.kind)) {
 		const scale = bodyScale(size);
@@ -184,7 +191,7 @@ function moonSummary(fm: Properties): string[] {
 }
 
 function stationSummary(fm: Properties): string[] {
-	const lines = [`**Station ${text(fm.station) ?? "?"}:** ${text(fm.role) ?? "Station"}`];
+	const lines = [`**Station ${text(fm.station) ?? "?"}:** ${described(text(fm.role) ?? "Station", traitsOf(fm))}`];
 	const count = text(fm.count);
 	if (count) lines.push(`**Count:** ${count}`);
 	return lines;

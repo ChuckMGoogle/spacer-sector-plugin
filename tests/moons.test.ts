@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { scriptedDice } from "../src/model/generator";
 import { moonId, parseSpacerId, planetIdOf, stationId } from "../src/model/ids";
-import { customMoon, moonCount, rollMoons } from "../src/model/moons";
+import { newMoon, parseTraits } from "../src/model/moons";
 import { isMapFileOf } from "../src/model/naming";
 import { summaryLines, syncMoon } from "../src/model/properties";
 import { planMoons, planStation, type AdditionContext, type Planet } from "../src/vault/additions";
@@ -24,45 +23,27 @@ describe("moon and station ids", () => {
 	});
 });
 
-describe("house rules for moons", () => {
-	it("count moons by planet", () => {
-		expect([1, 2, 3, 4, 5, 6].map((r) => moonCount("gas", r))).toEqual([1, 2, 3, 4, 5, 6]);
-		expect([1, 2, 3, 4, 5, 6].map((r) => moonCount("rocky", r))).toEqual([0, 0, 0, 1, 1, 2]);
-		expect(moonCount("belt", 6)).toBe(0);
+describe("moons added in play", () => {
+	it("keep the traits typed, comma-separated", () => {
+		expect(parseTraits(" Frozen ,  Mined Out,, ")).toEqual(["Frozen", "Mined Out"]);
 	});
 
-	it("roll the worked example of the proposal", () => {
-		// 3 moons; Ice (2) size 4; Habitable (5) size 6, Jungle (5), Pre-Industrial (1), Caves (2); Asteroid (4); rings roll 2.
-		const rolled = rollMoons("gas", scriptedDice([3, 2, 4, 5, 6, 5, 1, 2, 4, 2]));
-		expect(rolled.rings).toBeUndefined();
-		expect(rolled.moons.map((m) => [m.number, m.kind, m.size, m.worldType])).toEqual([
-			[1, "ice", 2, "Frozen"],
-			[2, "habitable", 4, "Jungle"],
-			[3, "asteroid", undefined, undefined],
-		]);
-		expect(rolled.moons[1]).toMatchObject({ civilization: "Pre-Industrial", feature: "Extensive Cave Networks" });
-	});
-
-	it("give a gas giant rings on a 5 or 6", () => {
-		expect(rollMoons("gas", scriptedDice([1, 6, 5, 3])).rings).toBe("Bright, Icy");
-		expect(rollMoons("rocky", scriptedDice([1])).moons).toEqual([]);
-	});
-
-	it("make moons by hand", () => {
-		expect(customMoon({ number: 2, kind: "volcanic", size: 3 })).toMatchObject({ kind: "volcanic", size: 3, worldType: "Exotic" });
-		expect(customMoon({ number: 1, kind: "outpost" }).size).toBeUndefined();
+	it("have a size and world type only when they can have a world map", () => {
+		expect(newMoon({ number: 2, kind: "volcanic", size: 3 })).toEqual({ number: 2, kind: "volcanic", traits: [], size: 3, worldType: "Exotic" });
+		expect(newMoon({ number: 1, kind: "ice", worldType: "Oceanic" }).worldType).toBe("Oceanic");
+		expect(newMoon({ number: 1, kind: "outpost", traits: ["Ancient", "Watched"], size: 4 })).toEqual({ number: 1, kind: "outpost", traits: ["Ancient", "Watched"] });
 	});
 });
 
 describe("moon properties", () => {
 	it("summarize moons and stations", () => {
-		expect(summaryLines("moon", { moon: 1, kind: "ice", world_type: "Frozen", size: 2 })).toEqual([
-			"**Moon 1:** Ice Moon (Frozen Surface, Subsurface Ocean)",
+		expect(summaryLines("moon", { moon: 1, kind: "ice", traits: ["Frozen Surface", "Subsurface Ocean"], world_type: "Frozen", size: 2 })).toEqual([
+			"**Moon 1:** Ice moon (Frozen Surface, Subsurface Ocean)",
 			expect.stringContaining("**World type:** Frozen."),
 			"**Size:** Medium (2), 3,200 km across; map hexes of 1,005 km",
 		]);
-		expect(summaryLines("station", { station: 1, role: "Communications network", count: "about 40" })).toEqual([
-			"**Station 1:** Communications network",
+		expect(summaryLines("station", { station: 1, role: "Communications network", count: "about 40", traits: "Jammed" })).toEqual([
+			"**Station 1:** Communications network (Jammed)",
 			"**Count:** about 40",
 		]);
 		expect(summaryLines("orbit", { orbit: 3, kind: "gas", rings: "Faint, Dusty", moon_count: 0 })).toEqual([
@@ -90,7 +71,7 @@ describe("planning moons and stations", () => {
 	const planet: Planet = { path: `${S}/Kestrel Orbit 3.md`, basename: "Kestrel Orbit 3", hex: "0501", orbit: 3, systemPath: `${S}/Kestrel.md` };
 
 	it("move a planet into its own folder with its first moons", () => {
-		const added = planMoons(context(), planet, [{ moon: customMoon({ number: 1, kind: "ice" }) }, { moon: customMoon({ number: 2, kind: "barren" }), wantedName: "Selene" }], "custom");
+		const added = planMoons(context(), planet, [{ moon: newMoon({ number: 1, kind: "ice", traits: ["Cold", "Quiet"] }) }, { moon: newMoon({ number: 2, kind: "barren" }), wantedName: "Selene" }]);
 		if ("error" in added) throw new Error(added.error);
 		const P = `${S}/Kestrel Orbit 3`;
 		expect(added.move).toEqual({ from: planet.path, to: `${P}/Kestrel Orbit 3.md` });
@@ -102,6 +83,8 @@ describe("planning moons and stations", () => {
 			system: `[[${S}/Kestrel|Kestrel]]`,
 			moon: 1,
 			kind: "ice",
+			traits: ["Cold", "Quiet"],
+			origin: "custom",
 		});
 		expect(added.notes[0]!.parentPath).toBe(`${P}/Kestrel Orbit 3.md`);
 	});

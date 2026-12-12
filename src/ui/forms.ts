@@ -1,10 +1,11 @@
 // Forms for adding systems, orbits, moons and stations by hand, and the hex
 // picker for discoveries.
-import { App, Modal, Setting, SuggestModal } from "obsidian";
+import { App, Modal, Setting, SuggestModal, type DropdownComponent } from "obsidian";
 import type { LocalHex } from "../model/coordinates";
 import { orbitKinds, tables, type OrbitKind, type StarKind } from "../model/generator";
 import { eventChoices, hexLabel } from "../vault/additions";
-import { MOON_SIZES, MOON_TABLE, STATION_ROLES, hasMoonMap, type MoonKind } from "../model/moons";
+import { MOON_KINDS, MOON_SIZES, STATION_ROLES, defaultMoonWorldType, hasMoonMap, parseTraits, type MoonKind } from "../model/moons";
+import { worldTypes } from "../model/properties";
 
 export class HexPickerModal extends SuggestModal<LocalHex> {
 	constructor(
@@ -383,13 +384,20 @@ export interface MoonForm {
 	number: number;
 	name: string;
 	kind: MoonKind;
+	traits: string[];
 	size: number;
 	worldType: string;
-	civilization: string;
-	feature: string;
 }
 
-/** Add moon: a moon made by hand. */
+/** A text field for traits: the two tags the oracle procedure picks, separated by commas. */
+function traitsSetting(contentEl: HTMLElement, onChange: (traits: string[]) => void): Setting {
+	return new Setting(contentEl)
+		.setName("Traits")
+		.setDesc("The two tags that feel right, separated by a comma.")
+		.addText((t) => t.setPlaceholder("Frozen, Mined Out").onChange((v) => onChange(parseTraits(v))));
+}
+
+/** Add moon: a moon found in play. */
 export class AddMoonModal extends Modal {
 	private readonly form: MoonForm;
 	private submitted = false;
@@ -402,15 +410,7 @@ export class AddMoonModal extends Modal {
 		private readonly onSubmit: (form: MoonForm) => void,
 	) {
 		super(app);
-		this.form = {
-			number: nextNumber,
-			name: "",
-			kind: "barren",
-			size: 2,
-			worldType: tables.planetTypes[0]?.name ?? "",
-			civilization: tables.civilizations[0]?.name ?? "",
-			feature: tables.features[0]?.name ?? "",
-		};
+		this.form = { number: nextNumber, name: "", kind: "barren", traits: [], size: 2, worldType: defaultMoonWorldType("barren") ?? "" };
 	}
 
 	onOpen(): void {
@@ -426,36 +426,38 @@ export class AddMoonModal extends Modal {
 			.setDesc("Leave empty for the placeholder name.")
 			.addText((t) => t.onChange((v) => (this.form.name = v)));
 
+		traitsSetting(contentEl, (traits) => (this.form.traits = traits));
+
+		// Kind sets the map symbol, and whether the moon has a world map; size and world type are for that map.
 		const sized: Setting[] = [];
-		const habitable: Setting[] = [];
-		const toggle = () => {
-			for (const s of sized) s.settingEl.toggle(hasMoonMap(this.form.kind));
-			for (const s of habitable) s.settingEl.toggle(this.form.kind === "habitable");
-		};
-		new Setting(contentEl).setName("Kind").addDropdown((d) => {
-			for (const row of MOON_TABLE) d.addOption(row.kind, row.name);
-			d.setValue(this.form.kind).onChange((v) => {
-				this.form.kind = v as MoonKind;
-				toggle();
+		let worldType: DropdownComponent | undefined;
+		new Setting(contentEl)
+			.setName("Kind")
+			.setDesc("Sets its symbol on the moon map, and whether it can have a world map.")
+			.addDropdown((d) => {
+				for (const row of MOON_KINDS) d.addOption(row.kind, row.name);
+				d.setValue(this.form.kind).onChange((v) => {
+					this.form.kind = v as MoonKind;
+					this.form.worldType = defaultMoonWorldType(this.form.kind) ?? this.form.worldType;
+					worldType?.setValue(this.form.worldType);
+					for (const s of sized) s.settingEl.toggle(hasMoonMap(this.form.kind));
+				});
 			});
-		});
 		sized.push(
 			new Setting(contentEl).setName("Size").addDropdown((d) => {
 				for (const size of MOON_SIZES) d.addOption(String(size.size), `${size.name}: ${size.description}`);
 				d.setValue(String(this.form.size)).onChange((v) => (this.form.size = Number(v)));
 			}),
+			new Setting(contentEl)
+				.setName("World type")
+				.setDesc("The terrain of its world map.")
+				.addDropdown((d) => {
+					worldType = d;
+					for (const type of worldTypes) d.addOption(type, type);
+					d.setValue(this.form.worldType).onChange((v) => (this.form.worldType = v));
+				}),
 		);
-		const choice = (name: string, rows: readonly { name: string }[], key: "worldType" | "civilization" | "feature") =>
-			new Setting(contentEl).setName(name).addDropdown((d) => {
-				for (const row of rows) d.addOption(row.name, row.name);
-				d.setValue(this.form[key]).onChange((v) => (this.form[key] = v));
-			});
-		habitable.push(
-			choice("World type", tables.planetTypes, "worldType"),
-			choice("Civilization", tables.civilizations, "civilization"),
-			choice("Feature", tables.features, "feature"),
-		);
-		toggle();
+		for (const s of sized) s.settingEl.toggle(hasMoonMap(this.form.kind));
 
 		new Setting(contentEl).addButton((b) =>
 			b
@@ -485,6 +487,7 @@ export interface StationForm {
 	name: string;
 	role: string;
 	count: string;
+	traits: string[];
 }
 
 const OTHER_ROLE = "";
@@ -502,7 +505,7 @@ export class AddStationModal extends Modal {
 		private readonly onSubmit: (form: StationForm) => void,
 	) {
 		super(app);
-		this.form = { number: nextNumber, name: "", role: STATION_ROLES[0] ?? "Orbital station", count: "" };
+		this.form = { number: nextNumber, name: "", role: STATION_ROLES[0] ?? "Orbital station", count: "", traits: [] };
 	}
 
 	onOpen(): void {
@@ -528,6 +531,7 @@ export class AddStationModal extends Modal {
 		});
 		custom = new Setting(contentEl).setName("Your role").addText((t) => t.setPlaceholder("Mining platform").onChange((v) => (this.form.role = v)));
 		custom.settingEl.toggle(false);
+		traitsSetting(contentEl, (traits) => (this.form.traits = traits));
 		new Setting(contentEl)
 			.setName("Count")
 			.setDesc("For a network of satellites: how many, as a number or text such as \"about 40\". Leave empty for a single station.")

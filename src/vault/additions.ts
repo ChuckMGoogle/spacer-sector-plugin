@@ -3,7 +3,7 @@
 import { sectorHexNumber, subsectorHexLabel, type LocalHex } from "../model/coordinates";
 import { tables, type Orbit, type OrbitKind, type StarKind, type StarSystem } from "../model/generator";
 import { mapFileName, moonPlaceholder, noteName, orbitPlaceholder, stationPlaceholder, systemPlaceholder } from "../model/naming";
-import type { RolledMoon } from "../model/moons";
+import type { Moon } from "../model/moons";
 import type { Origin } from "../model/types";
 import { FolderNames, folderNotePath, folderOf, inOwnFolder, joinPath, noteLink, notePath, type PathRename } from "./layout";
 import { buildMoonNote, buildOrbitNote, buildStationNote, buildSystemNote, type PlannedNote } from "./plan";
@@ -219,13 +219,8 @@ function planetHome(planet: Planet): { folder: string; move?: PathRename; planet
 	return { folder, move: { from: planet.path, to: planetPath }, planetPath };
 }
 
-/** Notes for moons around a planet: rolled, or one made by hand with a name. */
-export function planMoons(
-	context: AdditionContext,
-	planet: Planet,
-	moons: readonly { moon: RolledMoon; wantedName?: string }[],
-	origin: Extract<Origin, "discovered" | "custom">,
-): AddedAroundPlanet {
+/** Notes for moons around a planet, each with the name wanted, if any. */
+export function planMoons(context: AdditionContext, planet: Planet, moons: readonly { moon: Moon; wantedName?: string }[]): AddedAroundPlanet {
 	const { folder, move, planetPath } = planetHome(planet);
 	const ref = { path: planetPath, hex: planet.hex, orbit: planet.orbit, systemPath: planet.systemPath };
 	const notes: PlannedNote[] = [];
@@ -245,7 +240,7 @@ export function planMoons(
 				placeholder,
 				sectorLink: noteLink(context.sectorPath),
 				planet: ref,
-				origin,
+				origin: "custom",
 				moon,
 			}),
 		);
@@ -258,6 +253,7 @@ export interface StationChoices {
 	role: string;
 	count?: string;
 	name?: string;
+	traits?: readonly string[];
 }
 
 /** A note for a station or satellite network around a planet. */
@@ -278,6 +274,7 @@ export function planStation(context: AdditionContext, planet: Planet, choices: S
 		number: choices.number,
 		role: choices.role.trim() || "Station",
 		...(choices.count ? { count: choices.count } : {}),
+		...(choices.traits ? { traits: choices.traits } : {}),
 	});
 	return { notes: [note], planetPath, ...(move ? { move } : {}) };
 }

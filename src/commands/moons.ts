@@ -1,11 +1,11 @@
-// Roll moons, Add moon and Add station, on a planet's note. A planet's first
-// moon or station moves its note into a folder of its own name, which then
-// holds them. See §14 of the plan and docs/moon-rules-proposal.md.
+// Add moon and Add station, on a planet's note. Loner has no moon rules: a
+// moon is added when play finds one, with the traits the oracle suggests. A
+// planet's first moon or station moves its note into a folder of its own
+// name, which then holds them. See §14 of the plan.
 import { Notice, TFile, TFolder, normalizePath, type App } from "obsidian";
 import type { SpacerSettings } from "../settings";
 import { parseSpacerId } from "../model/ids";
-import { canHaveMoons, customMoon, rollMoons } from "../model/moons";
-import { isOrbitKind } from "../model/properties";
+import { canHaveMoons, newMoon } from "../model/moons";
 import { planMoons, planStation, type AddedAroundPlanet, type Planet } from "../vault/additions";
 import { withMoonViews } from "../vault/base";
 import { CHILD_VIEWS } from "../vault/plan";
@@ -38,13 +38,6 @@ const kindOf = (app: App, file: TFile): unknown => app.metadataCache.getFileCach
 /** Any orbit can have stations; moons are for planets: gas giants, rocky and habitable worlds. */
 export const isPlanetNote = (app: App, file: TFile | null): file is TFile => file !== null && orbitOf(app, file) !== undefined;
 export const canHoldMoons = (app: App, file: TFile | null): file is TFile => isPlanetNote(app, file) && canHaveMoons(kindOf(app, file));
-
-/** Roll moons: once per planet, before it has any. */
-export function canRollMoons(app: App, file: TFile | null): file is TFile {
-	if (!canHoldMoons(app, file)) return false;
-	const fm = app.metadataCache.getFileCache(file)?.frontmatter;
-	return fm?.moon_count === undefined || fm.moon_count === null || fm.moon_count === "";
-}
 
 interface PlanetContext {
 	addition: Addition;
@@ -164,37 +157,12 @@ async function addMoonsSection(app: App, planet: TFile, basePath: string, mapPat
 	});
 }
 
-export function rollMoonsFor(app: App, settings: SpacerSettings, file: TFile): void {
-	const context = planetContext(app, settings, file);
-	const kind = kindOf(app, file);
-	if (!context || !isOrbitKind(kind)) return;
-	const rolled = rollMoons(kind, Math.random);
-	const first = next(context.moons);
-	const moons = rolled.moons.map((moon) => ({ moon: { ...moon, number: moon.number + first - 1 } }));
-	const count = context.moons.length + moons.length;
-	const properties: Record<string, unknown> = { moon_count: count, ...(rolled.rings ? { rings: rolled.rings } : {}) };
-	void (async () => {
-		if (moons.length === 0) {
-			// No moons: the planet stays where it is, with a map that says so.
-			await setProperties(app, file, properties);
-			await finishPlanet(app, settings, file, context);
-			new Notice(`${file.basename} has no moons${rolled.rings ? `, but it has rings: ${rolled.rings}` : ""}.`);
-			return;
-		}
-		const created = await addAroundPlanet(app, settings, file, context, planMoons(context.addition.add, context.planet, moons, "discovered"), properties);
-		if (created.length > 0) {
-			const kinds = rolled.moons.map((m) => m.name).join(", ");
-			new Notice(`${file.basename}: ${created.length} ${created.length === 1 ? "moon" : "moons"} (${kinds})${rolled.rings ? `, rings: ${rolled.rings}` : ""}.`);
-		}
-	})();
-}
-
 export function addMoon(app: App, settings: SpacerSettings, file: TFile): void {
 	const context = planetContext(app, settings, file);
 	if (!context) return;
 	new AddMoonModal(app, file.basename, context.moons, next(context.moons), (form) => {
-		const moon = customMoon({ number: form.number, kind: form.kind, size: form.size, worldType: form.worldType, civilization: form.civilization, feature: form.feature });
-		const added = planMoons(context.addition.add, context.planet, [{ moon, wantedName: form.name }], "custom");
+		const moon = newMoon({ number: form.number, kind: form.kind, traits: form.traits, size: form.size, worldType: form.worldType });
+		const added = planMoons(context.addition.add, context.planet, [{ moon, wantedName: form.name }]);
 		void addAroundPlanet(app, settings, file, context, added, { moon_count: context.moons.length + 1 }).then(async ([note]) => {
 			if (note) await app.workspace.getLeaf(false).openFile(note);
 		});
@@ -205,7 +173,7 @@ export function addStation(app: App, settings: SpacerSettings, file: TFile): voi
 	const context = planetContext(app, settings, file);
 	if (!context) return;
 	new AddStationModal(app, file.basename, context.stations, next(context.stations), (form) => {
-		const added = planStation(context.addition.add, context.planet, { number: form.number, role: form.role, count: form.count, name: form.name });
+		const added = planStation(context.addition.add, context.planet, { number: form.number, role: form.role, count: form.count, name: form.name, traits: form.traits });
 		void addAroundPlanet(app, settings, file, context, added, {}).then(async ([note]) => {
 			if (note) await app.workspace.getLeaf(false).openFile(note);
 		});

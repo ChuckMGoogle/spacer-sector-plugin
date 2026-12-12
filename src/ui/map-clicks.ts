@@ -14,12 +14,11 @@ export interface HexActions {
 	exploreHex: (subsectorNote: TFile, at: LocalHex) => void;
 	discoverSystem: (subsectorNote: TFile, at: LocalHex) => void;
 	addSystem: (subsectorNote: TFile, at: LocalHex) => void;
-	/** On a moon map's empty space. Roll moons is offered only where it applies. */
+	/** On a moon map's empty space. */
 	addMoon: (planetNote: TFile) => void;
 	/** Belts and derelicts have no moons, only stations. */
 	canAddMoon: (planetNote: TFile) => boolean;
 	addStation: (planetNote: TFile) => void;
-	rollMoons?: { isAvailable: (planetNote: TFile) => boolean; run: (planetNote: TFile) => void };
 }
 
 const CLICKABLE = "spacer-map-clickable";
@@ -126,7 +125,6 @@ export function registerMapClicks(plugin: Plugin, settings: SpacerSettings, acti
 		if (key) return open(noteById(root, key.startsWith("m") ? "moon" : "station", `${planetId}-${key}`));
 		const menu = new Menu();
 		menu.addItem((item) => item.setTitle(planet.basename).setIsLabel(true));
-		if (actions.rollMoons?.isAvailable(planet)) menu.addItem((item) => item.setTitle("Roll moons").setIcon("dices").onClick(() => actions.rollMoons?.run(planet)));
 		if (actions.canAddMoon(planet)) menu.addItem((item) => item.setTitle("Add moon").setIcon("moon").onClick(() => actions.addMoon(planet)));
 		menu.addItem((item) => item.setTitle("Add station").setIcon("satellite").onClick(() => actions.addStation(planet)));
 		menu.showAtMouseEvent(event);

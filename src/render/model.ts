@@ -39,7 +39,7 @@ export interface MapSatellite {
 	count?: string;
 }
 
-/** A planet with a moon map: one with moons or stations, or whose moons were rolled. */
+/** A planet with a moon map: one with moons or stations, or a moon_count from having had them. */
 export interface MapPlanet {
 	/** The orbit's spacer_id. */
 	id: string;

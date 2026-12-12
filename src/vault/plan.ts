@@ -5,7 +5,7 @@ import type { SpacerSettings } from "../settings";
 import { sectorHexNumber, subsectorHexLabel, type LocalHex } from "../model/coordinates";
 import type { Orbit, StarSystem, Subsector } from "../model/generator";
 import { SECTOR_ID, moonId, orbitId, stationId, subsectorId, systemId } from "../model/ids";
-import type { RolledMoon } from "../model/moons";
+import type { Moon } from "../model/moons";
 import { mapFileName, noteName, orbitPlaceholder, sanitizeName, subsectorPlaceholder, systemPlaceholder } from "../model/naming";
 import type { Origin, SpacerType } from "../model/types";
 import { bodyScale, rollBodyScale } from "../model/worlds";
@@ -252,7 +252,7 @@ export interface MoonNoteInput {
 	sectorLink: string;
 	planet: PlanetRef;
 	origin: Origin;
-	moon: RolledMoon;
+	moon: Moon;
 }
 
 export function buildMoonNote(input: MoonNoteInput): PlannedNote {
@@ -270,9 +270,8 @@ export function buildMoonNote(input: MoonNoteInput): PlannedNote {
 		moon: moon.number,
 		kind: moon.kind,
 	};
+	if (moon.traits.length > 0) frontmatter.traits = moon.traits;
 	if (moon.worldType) frontmatter.world_type = moon.worldType;
-	if (moon.civilization) frontmatter.civilization = moon.civilization;
-	if (moon.feature) frontmatter.feature = moon.feature;
 	if (moon.size !== undefined) Object.assign(frontmatter, bodyScale(moon.size));
 	return {
 		path: input.path,
@@ -297,6 +296,7 @@ export interface StationNoteInput {
 	role: string;
 	/** Networks: how many, as a number or text. */
 	count?: string;
+	traits?: readonly string[];
 }
 
 export function buildStationNote(input: StationNoteInput): PlannedNote {
@@ -315,6 +315,7 @@ export function buildStationNote(input: StationNoteInput): PlannedNote {
 		kind: "station",
 		role: input.role,
 	};
+	if (input.traits && input.traits.length > 0) frontmatter.traits = [...input.traits];
 	const count = input.count?.trim();
 	if (count) frontmatter.count = /^\d+$/.test(count) ? Number(count) : count;
 	return {

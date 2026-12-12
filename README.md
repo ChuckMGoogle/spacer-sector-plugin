@@ -88,9 +88,8 @@ Every command is in the command palette and in the ribbon menu. The ribbon menu 
 | Discover system here | a subsector note | You choose an empty hex. The plugin rolls a system there with the generator's tables. The new notes get `origin: discovered`. |
 | Add system | a subsector note | Adds a system with the hex, name, star and event you choose. Its notes get `origin: custom`. |
 | Add orbit | a system note | Adds an orbit with the number, name, kind and other values you choose. The new note gets `origin: custom`, and the system's `orbit_count` goes up. |
-| Roll moons | a gas giant, rocky or habitable planet's note, once | Rolls the planet's moons with the [house rules](#moons-and-stations), and a gas giant's rings. Sets `moon_count`, even when there are none. |
-| Add moon | a gas giant, rocky or habitable planet's note | Adds a moon with the number, name, kind and size you choose. |
-| Add station | any orbit's note | Adds a station, or a network of satellites, with the role you choose. |
+| Add moon | a gas giant, rocky or habitable planet's note | Adds a moon found in play: its name, its traits (the two tags the oracle suggests), and its kind, which sets its symbol on the moon map. |
+| Add station | any orbit's note | Adds a station, or a network of satellites, with its role and traits. |
 | Edit system | a system note | Changes the star, its star kind and the event together. Choosing a star from the table sets its star kind too. |
 | Edit orbit | an orbit note | Changes the orbit's kind, world type, size, civilization and feature together, from lists of valid values. It can also redraw the world map. |
 | Generate map | any note with a map | Draws the note's map. For a world whose map already exists, it tells you to use Regenerate map. |
@@ -157,8 +156,8 @@ The star table: Red Dwarf (`red`), Yellow Star (`yellow`), Blue Giant (`blue`), 
 | `civilization` | Yes | `Pre-Industrial`, `Early Industrial`, `Spacefaring`, `Advanced Spacefaring`, `Post-Civilization`, `Alien Civilization` | Rolled for habitable worlds. You may add it to any orbit. |
 | `feature` | Yes | `Massive Mountain Ranges`, `Extensive Cave Networks`, `Vibrant Alien Flora`, `Abundant Water Sources`, `Harsh Weather Conditions`, `Floating Cities or Habitats` | Rolled for habitable worlds. You may add it to any orbit. On a world it changes the map. See [World maps](#world-maps). |
 | `map` | **No** | | A link to the world map, set when the map is drawn. |
-| `moon_count` | No, it is kept up to date | | Set by Roll moons, raised by Add moon and lowered when you delete a moon note. Missing until moons are rolled or added. |
-| `rings` | Yes | Text | A gas giant's rings, as rolled with its moons, e.g. `Bright, Icy`. |
+| `moon_count` | No, it is kept up to date | | Raised by Add moon and lowered when you delete a moon note. Missing until the planet has a moon. |
+| `rings` | Yes | Text | Add it yourself if a planet has rings, e.g. `Bright, Icy`: the moon map draws them. |
 
 Values are case-sensitive and must be spelled as shown: `Frozen`, not `frozen`. The quickest way to get them right is **Edit orbit**, which offers only valid values.
 
@@ -170,10 +169,11 @@ A moon has `planet`, `system`, `hex` and `orbit` like an orbit, plus:
 |---|---|---|---|
 | `planet` | **No** | | A link to the planet's note. |
 | `moon` | **No** | | The moon's number, counted outward from the planet. |
-| `kind` | Yes | `barren`, `ice`, `volcanic`, `asteroid`, `habitable`, `outpost` | Barren, ice, volcanic and habitable moons have world maps. |
-| `world_type` | Yes | as for orbits | Barren moons are `Barren`, ice moons `Frozen`, volcanic moons `Exotic`; habitable moons roll theirs. |
+| `kind` | Yes | `barren`, `ice`, `volcanic`, `asteroid`, `habitable`, `outpost` | Its symbol on the moon map. Barren, ice, volcanic and habitable moons can have world maps. |
+| `traits` | Yes | A list of text | The tags that describe it, such as `Frozen` and `Mined Out`. |
+| `world_type` | Yes | as for orbits | The terrain of its world map. It starts as `Barren` for barren moons, `Frozen` for ice, `Exotic` for volcanic and `Terrestrial` for habitable ones. |
 | `size` | Yes | 1 Small, 2 Medium, 3 Large, 4 Major (any whole number up to 12 works) | Moons with world maps only. `diameter_km`, `hexes_per_edge` and `hex_km` follow, as for orbits. |
-| `civilization`, `feature` | Yes | as for orbits | Rolled for habitable moons. |
+| `civilization`, `feature` | Yes | as for orbits | Optional. Add them yourself; `feature` changes the world map as it does for orbits. |
 
 ### Station note
 
@@ -183,6 +183,7 @@ A moon has `planet`, `system`, `hex` and `orbit` like an orbit, plus:
 | `station` | **No** | | The station's number. Stations are numbered apart from moons and orbit closer in than Moon 1. |
 | `kind` | **No** | `station` | |
 | `role` | Yes | Any text | What it is: an orbital station, a shipyard, a communications network… |
+| `traits` | Yes | A list of text | The tags that describe it. |
 | `count` | Yes | A number or text | For a network of satellites: how many, such as `40` or `about 40`. |
 
 ### kind and world_type
@@ -264,18 +265,12 @@ Things to know:
 
 ## Moons and stations
 
-The game's tables don't cover moons, so the plugin uses **house rules** in the same style, until the game's author decides otherwise. They are in [docs/moon-rules-proposal.md](docs/moon-rules-proposal.md). In short:
+Loner has no moon rules, by design: the Spacer tables give you enough to start a scene, and then the oracle and the fiction take over. A gas giant's "Host to Moons" is a prompt. If a moon matters, it's because your character goes there: ask the oracle, pick two tags that feel right, and play. The plugin then gives that moon a note, a place on the map and a link from its planet.
 
-- **How many**, on a d6: a gas giant has as many moons as the die shows. A rocky or habitable planet has none on 1–3, one on 4–5, two on 6. Belts and derelicts have none.
-- **What each moon is**, on a d6: Barren, Ice, Volcanic, Captured Asteroid, Habitable or Outpost/Artifact. A habitable moon rolls its world type, civilization and feature on the habitable planet tables.
-- **How big**, on a d6: Small (1–2), Medium (3–4), Large (5) or Major (6). Captured asteroids are tiny, and outposts have no size.
-- **Rings:** a gas giant has rings on a 5–6, with a d6 for what they are like.
+- **Add moon** asks for a name, the moon's **traits** (the two tags), and its **kind**. The kind only sets its symbol on the moon map, and whether it can have a world map. For a world map, choose a size and world type too.
+- **Add station** adds a station, or a network of satellites, with a role such as orbital station, shipyard or communications network, and its traits. A network is one note with a `count`, not one note per satellite.
 
-Moons are rolled one planet at a time with **Roll moons**, when you want to know. **Add moon** makes one by hand.
-
-**Stations and satellites** are never rolled: **Add station** adds one, with a role such as orbital station, shipyard or communications network. A network of satellites is one station note with a `count`, not one note per satellite.
-
-A planet's first moon or station moves its note into a folder of its own name, beside the other orbits, and gives it a **Moons** section: a **moon map** of the planet with its rings, its stations on an inner ring, satellite networks as dotted circles and each moon on its own orbit, then a list of them all. A planet whose roll found no moons gets the section too, with a map that says so. The map is drawn again whenever its moons or stations change. Moons with a surface (barren, ice, volcanic, habitable) get world maps with **Generate map**, like rocky worlds.
+A planet's first moon or station moves its note into a folder of its own name, beside the other orbits, and gives it a **Moons** section: a **moon map** of the planet with its rings, its stations on an inner ring, satellite networks as dotted circles and each moon on its own orbit, then a list of them all. The map is drawn again whenever its moons or stations change. Moons with a surface (barren, ice, volcanic, habitable) get world maps with **Generate map**, like rocky worlds.
 
 ## Maps
 
@@ -295,7 +290,7 @@ Sector, subsector and system maps are redrawn from the notes whenever something 
 - **Sector map:** a click anywhere in a subsector opens that subsector's note, with its map.
 - **Subsector map:** a hex with a system opens the system's note. Any other hex gets a menu: explore it, discover a system there or add one by hand.
 - **System map:** an orbit opens its note. Anywhere in the orbit's column counts: its number, its symbol or its name. Dots under a planet count its moons, and small squares its stations.
-- **Moon map:** a moon or station opens its note; a satellite network is the dotted circle around the planet. Clicking empty space offers **Add moon**, **Add station** and, if its moons haven't been rolled, **Roll moons**.
+- **Moon map:** a moon or station opens its note; a satellite network is the dotted circle around the planet. Clicking empty space offers **Add moon** and **Add station**.
 
 ### World maps
 
