@@ -337,11 +337,12 @@ Users can copy and edit them. This requires an Obsidian version with the Bases c
 - Whether to add a best-effort export to the web generator later.
 - **Moons** need a fuller design. At a minimum, a system or orbit note lists its moons as links. Better: an SVG map of the planet with its moons, each clickable to open its note, with breadcrumbs as the complement. To settle: where moon notes live (in the system folder, or the planet becomes a folder note) and naming. Proposed rolling rules, awaiting the author's feedback: [moon-rules-proposal.md](moon-rules-proposal.md).
 - **Stations and satellites** around a planet (decided 2026-12-11; no rules needed from the author):
-  - Added by hand with **Add station** on a planet, never rolled. The dialog suggests roles (orbital station, shipyard, defense platform, satellite network, elevator anchor) and accepts any text.
+  - Added by hand with **Add station** on a planet, never rolled. The dialog suggests roles (orbital station, shipyard, defense platform, elevator anchor, communications network, navigation beacons, surveillance grid, weather/survey satellites) and accepts any text.
+  - **Satellite networks are one note each**, not one note per satellite: a communications network is a station with that role and an optional `count` (a number or text such as "about 40"). A single satellite that matters, such as a spy satellite, is a station of its own.
   - Their own series, so adding one never renumbers moons: placeholder `Kestrel Orbit 3 Station 1`, `spacer_id` `1303-3-s1`.
-  - Properties: `spacer_type: station`, `kind: station`, `role`, links `planet`, `system`, `sector`. No world map.
+  - Properties: `spacer_type: station`, `kind: station`, `role`, `count` (networks, optional), links `planet`, `system`, `sector`. No world map.
   - They live in the planet's folder, like moons. A planet becomes a folder note with its first moon or station.
-  - On the moon map they sit on an inner ring, between the planet and Moon 1, with their own glyph, and open on click.
+  - On the moon map, single stations sit on an inner ring between the planet and Moon 1, with their own glyph. A network (a station with a `count`) is drawn as a dotted ring just outside the planet, labelled with its role. Both open on click.
 - **Clickable maps.** The sector map opens a subsector on click, the subsector map a system or a hex menu, the system map an orbit (done). Moon maps would follow the same pattern.
 
 ## 15. Waiting room
