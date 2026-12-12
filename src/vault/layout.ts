@@ -5,10 +5,13 @@
 //   <Sectors>/<Sector>/<Subsector>/<Subsector>.md
 //   <Sectors>/<Sector>/<Subsector>/<System>/<System>.md
 //   <Sectors>/<Sector>/<Subsector>/<System>/<Orbit>.md
+//   <Sectors>/<Sector>/<Subsector>/<System>/<Planet>/<Planet>.md   with moons or stations
+//   <Sectors>/<Sector>/<Subsector>/<System>/<Planet>/<Moon>.md
 //   <Sectors>/<Sector>/Maps/
 //
 // Subsector and system notes are folder notes: each sits in a folder of the
-// same name, which holds the notes below it. Renaming one renames both. See
+// same name, which holds the notes below it. An orbit becomes one when it
+// gets its first moon or station. Renaming a folder note renames both. See
 // §4 of the plan.
 import type { SpacerSettings } from "../settings";
 
@@ -18,8 +21,8 @@ export interface SectorFolders {
 	bases: string;
 }
 
-/** Note types that are folder notes. */
-export const FOLDER_NOTE_TYPES: readonly string[] = ["subsector", "system"];
+/** Note types that are, or can become, folder notes. */
+export const FOLDER_NOTE_TYPES: readonly string[] = ["subsector", "system", "orbit"];
 export const isFolderNote = (spacerType: string): boolean => FOLDER_NOTE_TYPES.includes(spacerType);
 
 /** Names a subsector can't take, because the sector folder already uses them. */

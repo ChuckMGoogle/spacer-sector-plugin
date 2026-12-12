@@ -4,10 +4,11 @@
 import type { SpacerSettings } from "../settings";
 import { sectorHexNumber, subsectorHexLabel, type LocalHex } from "../model/coordinates";
 import type { Orbit, StarSystem, Subsector } from "../model/generator";
-import { SECTOR_ID, orbitId, subsectorId, systemId } from "../model/ids";
+import { SECTOR_ID, moonId, orbitId, stationId, subsectorId, systemId } from "../model/ids";
+import type { RolledMoon } from "../model/moons";
 import { mapFileName, noteName, orbitPlaceholder, sanitizeName, subsectorPlaceholder, systemPlaceholder } from "../model/naming";
 import type { Origin, SpacerType } from "../model/types";
-import { rollBodyScale } from "../model/worlds";
+import { bodyScale, rollBodyScale } from "../model/worlds";
 import { defaultWorldType, summaryLines } from "../model/properties";
 import type { Exploration } from "../model/exploration";
 import { RESERVED_IN_SECTOR, folderNotePath, folderOf, joinPath, noteLink, notePath, sectorFolders } from "./layout";
@@ -54,6 +55,7 @@ export const CHILD_VIEWS = {
 	subsectors: "Subsectors",
 	systems: "Systems here",
 	orbits: "Orbits here",
+	moons: "Moons here",
 } as const;
 
 export interface SectorPlan {
@@ -231,6 +233,99 @@ export function buildOrbitNote(input: OrbitNoteInput): PlannedNote {
 		parentPath: input.systemPath,
 		summary: summaryLines("orbit", frontmatter),
 		...(notesText ? { notes: notesText } : {}),
+	};
+}
+
+/** A moon or station: what it needs to know about its planet. */
+export interface PlanetRef {
+	path: string;
+	hex: string;
+	orbit: number;
+	systemPath: string;
+}
+
+export interface MoonNoteInput {
+	path: string;
+	basename: string;
+	alias: string | undefined;
+	placeholder: string;
+	sectorLink: string;
+	planet: PlanetRef;
+	origin: Origin;
+	moon: RolledMoon;
+}
+
+export function buildMoonNote(input: MoonNoteInput): PlannedNote {
+	const { moon, planet } = input;
+	const id = moonId(planet.hex, planet.orbit, moon.number);
+	const frontmatter: Record<string, FrontmatterValue> = {
+		spacer_type: "moon",
+		spacer_id: id,
+		sector: input.sectorLink,
+		origin: input.origin,
+		system: noteLink(planet.systemPath),
+		planet: noteLink(planet.path),
+		hex: planet.hex,
+		orbit: planet.orbit,
+		moon: moon.number,
+		kind: moon.kind,
+	};
+	if (moon.worldType) frontmatter.world_type = moon.worldType;
+	if (moon.civilization) frontmatter.civilization = moon.civilization;
+	if (moon.feature) frontmatter.feature = moon.feature;
+	if (moon.size !== undefined) Object.assign(frontmatter, bodyScale(moon.size));
+	return {
+		path: input.path,
+		basename: input.basename,
+		placeholder: input.placeholder,
+		spacerType: "moon",
+		spacerId: id,
+		frontmatter: withAliases(frontmatter, input.alias),
+		parentPath: planet.path,
+		summary: summaryLines("moon", frontmatter),
+	};
+}
+
+export interface StationNoteInput {
+	path: string;
+	basename: string;
+	alias: string | undefined;
+	placeholder: string;
+	sectorLink: string;
+	planet: PlanetRef;
+	number: number;
+	role: string;
+	/** Networks: how many, as a number or text. */
+	count?: string;
+}
+
+export function buildStationNote(input: StationNoteInput): PlannedNote {
+	const { planet } = input;
+	const id = stationId(planet.hex, planet.orbit, input.number);
+	const frontmatter: Record<string, FrontmatterValue> = {
+		spacer_type: "station",
+		spacer_id: id,
+		sector: input.sectorLink,
+		origin: "custom",
+		system: noteLink(planet.systemPath),
+		planet: noteLink(planet.path),
+		hex: planet.hex,
+		orbit: planet.orbit,
+		station: input.number,
+		kind: "station",
+		role: input.role,
+	};
+	const count = input.count?.trim();
+	if (count) frontmatter.count = /^\d+$/.test(count) ? Number(count) : count;
+	return {
+		path: input.path,
+		basename: input.basename,
+		placeholder: input.placeholder,
+		spacerType: "station",
+		spacerId: id,
+		frontmatter: withAliases(frontmatter, input.alias),
+		parentPath: planet.path,
+		summary: summaryLines("station", frontmatter),
 	};
 }
 

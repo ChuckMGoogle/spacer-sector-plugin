@@ -19,6 +19,7 @@ import { createRenameListener, renameCurrentNote, renameSector } from "./command
 import { sectorNoteOf, spacerType } from "./commands/sector-notes";
 import { confirmLinkUpdates } from "./ui/link-updates";
 import { editOrbit, isOrbitNote } from "./commands/edit-orbit";
+import { addMoon, addStation, canHoldMoons, canRollMoons, isPlanetNote, rollMoonsFor } from "./commands/moons";
 import { editSystem, isSystemNoteInSector } from "./commands/edit-system";
 import { canExploreAll, canExploreHex, exploreAll, exploreHex } from "./commands/explore";
 import { isQuiet, quietly } from "./vault/activity";
@@ -175,6 +176,30 @@ export default class LonerSpacerSectorPlugin extends Plugin {
 				group: "play",
 				isAvailable: (file) => isSystemNote(this.app, file),
 				run: (file) => file && addOrbit(this.app, this.settings, file),
+			},
+			{
+				id: "roll-moons",
+				name: "Roll moons",
+				icon: "dices",
+				group: "play",
+				isAvailable: (file) => canRollMoons(this.app, file),
+				run: (file) => file && rollMoonsFor(this.app, this.settings, file),
+			},
+			{
+				id: "add-moon",
+				name: "Add moon",
+				icon: "moon",
+				group: "play",
+				isAvailable: (file) => canHoldMoons(this.app, file),
+				run: (file) => file && addMoon(this.app, this.settings, file),
+			},
+			{
+				id: "add-station",
+				name: "Add station",
+				icon: "satellite",
+				group: "play",
+				isAvailable: (file) => isPlanetNote(this.app, file),
+				run: (file) => file && addStation(this.app, this.settings, file),
 			},
 			{
 				id: "edit-system",

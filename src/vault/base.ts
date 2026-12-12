@@ -33,6 +33,38 @@ function renderView(view: View): string {
 	].join("\n");
 }
 
+/** Moons and stations of the planet whose note embeds the view. */
+const MOONS_VIEW: View = {
+	name: CHILD_VIEWS.moons,
+	filters: ['spacer_type == "moon" || spacer_type == "station"', "planet.asFile() == this.file"],
+	order: ["file.name", "spacer_type", "kind", "role", "size", "count"],
+	sort: "spacer_id",
+};
+
+// An item's placeholder, for the Unnamed view. Orbits follow their system's
+// current name, moons and stations their planet's.
+const PLACEHOLDER = [
+	'if(spacer_type == "subsector", sector.asFile().basename + " Subsector " + spacer_id,',
+	' if(spacer_type == "system", sector.asFile().basename + " " + hex,',
+	' if(spacer_type == "orbit", system.asFile().basename + " Orbit " + orbit,',
+	' if(spacer_type == "moon", planet.asFile().basename + " Moon " + moon,',
+	' if(spacer_type == "station", planet.asFile().basename + " Station " + station, "")))))',
+].join("");
+const PLACEHOLDER_LINE = `  placeholder: ${q(PLACEHOLDER)}`;
+
+/**
+ * Brings a .base file written before moons existed up to date: adds the
+ * Moons here view and the placeholder formula for moons and stations.
+ * Leaves the rest as it is.
+ */
+export function withMoonViews(text: string): string {
+	let updated = text;
+	if (!updated.includes(`name: ${JSON.stringify(CHILD_VIEWS.moons)}`)) updated = `${updated.trimEnd()}\n${renderView(MOONS_VIEW)}\n`;
+	const formula = /^  placeholder: .*$/m.exec(updated);
+	if (formula && !formula[0].includes(" Station ")) updated = updated.replace(formula[0], () => PLACEHOLDER_LINE);
+	return updated;
+}
+
 export function renderBase(plan: SectorPlan): string {
 	const root = sectorRoot(plan);
 	const views: View[] = [
@@ -54,6 +86,7 @@ export function renderBase(plan: SectorPlan): string {
 			order: ["orbit", "file.name", "kind", "world_type", "size"],
 			sort: "orbit",
 		},
+		MOONS_VIEW,
 		{
 			name: "Systems",
 			filters: ['spacer_type == "system"'],
@@ -79,13 +112,6 @@ export function renderBase(plan: SectorPlan): string {
 			sort: "spacer_id",
 		},
 	];
-	// An item's placeholder, for the Unnamed view. Orbits follow their
-	// system's current name.
-	const placeholder = [
-		'if(spacer_type == "subsector", sector.asFile().basename + " Subsector " + spacer_id,',
-		' if(spacer_type == "system", sector.asFile().basename + " " + hex,',
-		' if(spacer_type == "orbit", system.asFile().basename + " Orbit " + orbit, "")))',
-	].join("");
 	return [
 		"filters:",
 		"  and:",
@@ -93,7 +119,7 @@ export function renderBase(plan: SectorPlan): string {
 		`    - ${q(`file.path.startsWith(${JSON.stringify(`${root}/`)})`)}`,
 		`    - ${q(`file.hasProperty("spacer_type")`)}`,
 		"formulas:",
-		`  placeholder: ${q(placeholder)}`,
+		PLACEHOLDER_LINE,
 		"views:",
 		...views.map(renderView),
 		"",

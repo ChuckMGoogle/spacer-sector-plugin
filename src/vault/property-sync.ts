@@ -3,7 +3,7 @@
 // Invalid values get a notice rather than a guess.
 import { Notice, TFile, type App } from "obsidian";
 import type { SpacerSettings } from "../settings";
-import { problems, summaryBody, summaryLines, syncOrbit, syncSystem, type Properties, type PropertyPatch } from "../model/properties";
+import { problems, summaryBody, summaryLines, syncMoon, syncOrbit, syncSystem, type Properties, type PropertyPatch } from "../model/properties";
 import { mapsShowing } from "../render/targets";
 import { emptyHexesOf } from "../model/exploration";
 import { sectorNoteOf } from "../commands/sector-notes";
@@ -15,7 +15,9 @@ import { updateWorldTitles } from "./world-maps";
 function drawnAs(type: string, fm: Properties): string {
 	switch (type) {
 		case "orbit":
-			return String(fm.kind);
+		case "moon":
+		case "station":
+			return `${String(fm.kind)}|${String(fm.role)}|${String(fm.count)}`;
 		case "system":
 			return `${String(fm.star_kind)}|${String(fm.star)}`;
 		case "subsector":
@@ -69,9 +71,10 @@ export class PropertySync {
 		this.warn(file, problems(type, fm));
 
 		let current: Properties = fm;
-		if (type === "orbit") {
+		if (type === "orbit" || type === "moon") {
 			const seed = Number(this.app.metadataCache.getFileCache(sectorNote)?.frontmatter?.sector_seed);
-			const patch = Number.isFinite(seed) ? syncOrbit(fm, seed, String(fm.spacer_id)) : {};
+			const sync = type === "orbit" ? syncOrbit : syncMoon;
+			const patch = Number.isFinite(seed) ? sync(fm, seed, String(fm.spacer_id)) : {};
 			await this.applyPatch(file, patch);
 			current = { ...fm, ...patch };
 		} else if (type === "system") {

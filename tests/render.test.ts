@@ -75,7 +75,7 @@ describe("rendering the sample sector", () => {
 		const base = parse(renderBase(plan));
 		expect(base.filters.and[0]).toBe('file.path.startsWith("Sectors/Alpha/")');
 		const names = base.views.map((v: { name: string }) => v.name);
-		expect(names).toEqual(["Subsectors", "Systems here", "Orbits here", "Systems", "Worlds", "Unnamed", "Discoveries"]);
+		expect(names).toEqual(["Subsectors", "Systems here", "Orbits here", "Moons here", "Systems", "Worlds", "Unnamed", "Discoveries"]);
 		for (const note of plan.notes) {
 			if (note.children) expect(names).toContain(note.children.view);
 		}

@@ -25,7 +25,7 @@ function sectorSeed(app: App, sectorNote: TFile): number {
 
 const mapsFolder = (settings: SpacerSettings, sectorNote: TFile): string => mapsFolderFor(settings, sectorNote.parent?.path ?? "");
 
-/** True for an orbit note that has a world map, drawn or not. */
+/** True for an orbit or moon note that has a world map, drawn or not. */
 export function isWorldNote(app: App, file: TFile | null): file is TFile {
 	const record = file ? recordOf(app, file) : undefined;
 	return record !== undefined && isMappedWorld(record);
@@ -36,7 +36,7 @@ export function existingWorldMap(app: App, settings: SpacerSettings, sectorNote:
 	const record = recordOf(app, file);
 	// Any orbit's map counts, even after its kind was edited to one without
 	// maps, so Regenerate map can explain the problem.
-	if (!record || record.spacerType !== "orbit") return undefined;
+	if (!record || (record.spacerType !== "orbit" && record.spacerType !== "moon")) return undefined;
 	const map = app.vault.getAbstractFileByPath(normalizePath(worldMapPath(sectorNote.basename, mapsFolder(settings, sectorNote), record.spacerId)));
 	return map instanceof TFile ? map : undefined;
 }

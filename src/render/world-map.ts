@@ -45,7 +45,7 @@ interface LegendItem {
 export function worldSubtitle(info: WorldInfo, world: World): string {
 	const worldType = info.worldType ?? defaultWorldType(info.kind) ?? "Unknown";
 	const parts = [
-		`${worldType} ${info.kind === "rocky" ? "rocky " : ""}world`,
+		info.kind === "moon" ? `${worldType} moon` : `${worldType} ${info.kind === "rocky" ? "rocky " : ""}world`,
 		`size ${info.scale.size}`,
 		`${fmt(info.scale.diameter_km)} km`,
 		`hexes of ${fmt(info.scale.hex_km)} km`,

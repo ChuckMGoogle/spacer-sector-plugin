@@ -1,8 +1,9 @@
-// A world map from an orbit note's properties. Pure.
+// A world map from an orbit or moon note's properties. Pure.
 import { parseSpacerId } from "../model/ids";
 import { mapFileName } from "../model/naming";
 import { seededRandom } from "../model/random";
 import { bodyScale, hasWorldMap, rollBodyScale } from "../model/worlds";
+import { hasMoonMap } from "../model/moons";
 import { joinPath } from "../vault/layout";
 import { generateWorld } from "../worldgen/terrain";
 import type { NoteRecord } from "./model";
@@ -14,6 +15,7 @@ const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim
 /** True when the note is a body that has a world map. */
 export function isMappedWorld(record: Pick<NoteRecord, "spacerType" | "frontmatter">): boolean {
 	const kind = str(record.frontmatter.kind);
+	if (record.spacerType === "moon") return hasMoonMap(kind);
 	return record.spacerType === "orbit" && kind !== undefined && hasWorldMap(kind as Parameters<typeof hasWorldMap>[0]);
 }
 
@@ -30,9 +32,11 @@ export function worldMapFile(sector: string, sectorSeed: number, mapsFolder: str
 	if (!isMappedWorld(record)) return undefined;
 	parseSpacerId(record.spacerId);
 	const fm = record.frontmatter;
-	const kind = str(fm.kind) as Parameters<typeof rollBodyScale>[0];
+	const moon = record.spacerType === "moon";
+	// A moon's terrain is drawn as a rocky or habitable world's, decided by its world type.
+	const kind = (moon ? (fm.kind === "habitable" ? "habitable" : "rocky") : str(fm.kind)) as Parameters<typeof rollBodyScale>[0];
 	const size = Number(fm.size);
-	const scale = Number.isFinite(size) && size >= 1 ? bodyScale(Math.round(size)) : rollBodyScale(kind, sectorSeed, record.spacerId);
+	const scale = Number.isFinite(size) && size >= 1 ? bodyScale(Math.round(size)) : rollBodyScale(moon ? "moon" : kind, sectorSeed, record.spacerId);
 	if (!scale) return undefined;
 	const worldType = str(fm.world_type);
 	const feature = str(fm.feature);
@@ -50,7 +54,7 @@ export function worldMapFile(sector: string, sectorSeed: number, mapsFolder: str
 				sector,
 				spacerId: record.spacerId,
 				label: record.basename,
-				kind,
+				kind: moon ? "moon" : kind,
 				scale,
 				...(worldType ? { worldType } : {}),
 				...(feature ? { feature } : {}),

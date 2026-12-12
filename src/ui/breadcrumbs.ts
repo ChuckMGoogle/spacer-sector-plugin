@@ -1,5 +1,5 @@
 // Clicking a breadcrumb above a note opens the folder's note, for the folders
-// that have one: a sector, subsector or system. Other folders keep Obsidian's
+// that have one: a sector, subsector, system or a planet with moons. Other folders keep Obsidian's
 // behaviour, revealing the folder in the file explorer.
 //
 // On a folder note itself, the last breadcrumb is the note's own folder, the
@@ -10,7 +10,7 @@
 // to Obsidian's default.
 import { Keymap, MarkdownView, TFile, type App, type Plugin, type TFolder } from "obsidian";
 
-const FOLDER_NOTE_TYPES = ["sector", "subsector", "system"];
+const FOLDER_NOTE_TYPES = ["sector", "subsector", "system", "orbit"];
 const HIDDEN = "spacer-hidden-crumb";
 
 /** The folder's note: a note of the folder's name inside it, made by this plugin. */

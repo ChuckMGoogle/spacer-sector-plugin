@@ -48,8 +48,13 @@ export function orbitPlaceholder(systemName: string, orbit: number): string {
 	return `${systemName} Orbit ${orbit}`;
 }
 
+/** Follows the planet's current name, e.g. "Kestrel Orbit 3 Moon 1", or "Haven Moon 1" once the planet is named. */
 export function moonPlaceholder(orbitName: string, moon: number): string {
 	return `${orbitName} Moon ${moon}`;
+}
+
+export function stationPlaceholder(orbitName: string, station: number): string {
+	return `${orbitName} Station ${station}`;
 }
 
 /** An item is named when its note's file name differs from its placeholder. */
@@ -60,7 +65,7 @@ export function isNamed(basename: string, placeholder: string): boolean {
 /**
  * Map files are named by fixed identifiers and don't change when items are
  * named: "Alpha sector.svg", "Alpha subsector A.svg", "Alpha system 1303.svg",
- * "Alpha world 1303-3.svg".
+ * "Alpha world 1303-3.svg", "Alpha world 1303-3-m1.svg", "Alpha moons 1303-3.svg".
  */
 export function mapFileName(sector: string, kind: MapKind, id?: string): string {
 	if (kind === "sector") return `${sector} sector.svg`;
@@ -72,5 +77,5 @@ export function mapFileName(sector: string, kind: MapKind, id?: string): string 
 export function isMapFileOf(sector: string, fileName: string): boolean {
 	if (!fileName.startsWith(`${sector} `) || !fileName.endsWith(".svg")) return false;
 	const rest = fileName.slice(sector.length + 1, -4);
-	return /^(sector|subsector [A-P]|system \d{4}|world \d{4}-\d+)$/.test(rest);
+	return /^(sector|subsector [A-P]|system \d{4}|world \d{4}-\d+(-m\d+)?|moons \d{4}-\d+)$/.test(rest);
 }

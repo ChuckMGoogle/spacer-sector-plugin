@@ -1,11 +1,12 @@
-// Notes for systems and orbits added during play: discovered (rolled on the
-// generator's tables) or made by hand. Pure.
+// Notes for systems, orbits, moons and stations added during play: discovered
+// (rolled on the tables) or made by hand. Pure.
 import { sectorHexNumber, subsectorHexLabel, type LocalHex } from "../model/coordinates";
 import { tables, type Orbit, type OrbitKind, type StarKind, type StarSystem } from "../model/generator";
-import { mapFileName, noteName, orbitPlaceholder, systemPlaceholder } from "../model/naming";
+import { mapFileName, moonPlaceholder, noteName, orbitPlaceholder, stationPlaceholder, systemPlaceholder } from "../model/naming";
+import type { RolledMoon } from "../model/moons";
 import type { Origin } from "../model/types";
-import { FolderNames, folderNotePath, folderOf, joinPath, noteLink, notePath } from "./layout";
-import { buildOrbitNote, buildSystemNote, type PlannedNote } from "./plan";
+import { FolderNames, folderNotePath, folderOf, inOwnFolder, joinPath, noteLink, notePath, type PathRename } from "./layout";
+import { buildMoonNote, buildOrbitNote, buildStationNote, buildSystemNote, type PlannedNote } from "./plan";
 
 export interface AdditionContext {
 	sector: string;
@@ -187,3 +188,96 @@ export function nextOrbitNumber(existing: readonly number[]): number {
 	return existing.length === 0 ? 1 : Math.max(...existing) + 1;
 }
 
+
+/** A planet that moons or stations are added to. */
+export interface Planet {
+	path: string;
+	basename: string;
+	hex: string;
+	orbit: number;
+	systemPath: string;
+}
+
+export type AddedAroundPlanet =
+	| {
+			notes: PlannedNote[];
+			/** Where the planet note goes first, when it isn't a folder note yet. */
+			move?: PathRename;
+			/** The planet note's path once moved. */
+			planetPath: string;
+	  }
+	| { error: string };
+
+/**
+ * Where a planet's moons and stations go: its own folder. A planet that has
+ * none yet is moved into a new folder of its name, becoming a folder note.
+ */
+function planetHome(planet: Planet): { folder: string; move?: PathRename; planetPath: string } {
+	if (inOwnFolder(planet.path, "orbit")) return { folder: folderOf(planet.path), planetPath: planet.path };
+	const folder = joinPath(folderOf(planet.path), planet.basename);
+	const planetPath = notePath(folder, planet.basename);
+	return { folder, move: { from: planet.path, to: planetPath }, planetPath };
+}
+
+/** Notes for moons around a planet: rolled, or one made by hand with a name. */
+export function planMoons(
+	context: AdditionContext,
+	planet: Planet,
+	moons: readonly { moon: RolledMoon; wantedName?: string }[],
+	origin: Extract<Origin, "discovered" | "custom">,
+): AddedAroundPlanet {
+	const { folder, move, planetPath } = planetHome(planet);
+	const ref = { path: planetPath, hex: planet.hex, orbit: planet.orbit, systemPath: planet.systemPath };
+	const notes: PlannedNote[] = [];
+	const names = context.names;
+	// The planet note's own name, in its folder.
+	if (move) names.add(folder, planet.basename);
+	for (const { moon, wantedName } of moons) {
+		const placeholder = moonPlaceholder(planet.basename, moon.number);
+		const name = wantedName ? noteName(wantedName, placeholder) : { basename: placeholder };
+		if (names.has(folder, name.basename)) return { error: `${name.basename} is already used in ${folder}.` };
+		names.add(folder, name.basename);
+		notes.push(
+			buildMoonNote({
+				path: notePath(folder, name.basename),
+				basename: name.basename,
+				alias: "alias" in name ? name.alias : undefined,
+				placeholder,
+				sectorLink: noteLink(context.sectorPath),
+				planet: ref,
+				origin,
+				moon,
+			}),
+		);
+	}
+	return { notes, planetPath, ...(move ? { move } : {}) };
+}
+
+export interface StationChoices {
+	number: number;
+	role: string;
+	count?: string;
+	name?: string;
+}
+
+/** A note for a station or satellite network around a planet. */
+export function planStation(context: AdditionContext, planet: Planet, choices: StationChoices): AddedAroundPlanet {
+	const { folder, move, planetPath } = planetHome(planet);
+	if (move) context.names.add(folder, planet.basename);
+	const placeholder = stationPlaceholder(planet.basename, choices.number);
+	const { basename, alias } = noteName(choices.name, placeholder);
+	if (context.names.has(folder, basename)) return { error: `${basename} is already used in ${folder}.` };
+	context.names.add(folder, basename);
+	const note = buildStationNote({
+		path: notePath(folder, basename),
+		basename,
+		alias,
+		placeholder,
+		sectorLink: noteLink(context.sectorPath),
+		planet: { path: planetPath, hex: planet.hex, orbit: planet.orbit, systemPath: planet.systemPath },
+		number: choices.number,
+		role: choices.role.trim() || "Station",
+		...(choices.count ? { count: choices.count } : {}),
+	});
+	return { notes: [note], planetPath, ...(move ? { move } : {}) };
+}

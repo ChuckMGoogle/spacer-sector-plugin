@@ -1,8 +1,10 @@
-// Forms for adding systems and orbits by hand, and the hex picker for discoveries.
+// Forms for adding systems, orbits, moons and stations by hand, and the hex
+// picker for discoveries.
 import { App, Modal, Setting, SuggestModal } from "obsidian";
 import type { LocalHex } from "../model/coordinates";
 import { orbitKinds, tables, type OrbitKind, type StarKind } from "../model/generator";
 import { eventChoices, hexLabel } from "../vault/additions";
+import { MOON_SIZES, MOON_TABLE, STATION_ROLES, hasMoonMap, type MoonKind } from "../model/moons";
 
 export class HexPickerModal extends SuggestModal<LocalHex> {
 	constructor(
@@ -359,6 +361,192 @@ export class EditSystemModal extends Modal {
 					this.submitted = true;
 					this.close();
 					this.onSubmit(form);
+				}),
+		);
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+/** Checks a number for a new moon or station; returns the problem, if any. */
+function numberProblem(what: string, n: number, used: readonly number[]): string | undefined {
+	if (!Number.isInteger(n) || n < 1) return `The ${what} number must be a whole number, 1 or more.`;
+	if (used.includes(n)) return `${what[0]?.toUpperCase()}${what.slice(1)} ${n} is already in use.`;
+	return undefined;
+}
+
+const inUse = (used: readonly number[]): string => (used.length > 0 ? `In use: ${[...used].sort((a, b) => a - b).join(", ")}` : "");
+
+export interface MoonForm {
+	number: number;
+	name: string;
+	kind: MoonKind;
+	size: number;
+	worldType: string;
+	civilization: string;
+	feature: string;
+}
+
+/** Add moon: a moon made by hand. */
+export class AddMoonModal extends Modal {
+	private readonly form: MoonForm;
+	private submitted = false;
+
+	constructor(
+		app: App,
+		private readonly planetName: string,
+		private readonly usedNumbers: readonly number[],
+		nextNumber: number,
+		private readonly onSubmit: (form: MoonForm) => void,
+	) {
+		super(app);
+		this.form = {
+			number: nextNumber,
+			name: "",
+			kind: "barren",
+			size: 2,
+			worldType: tables.planetTypes[0]?.name ?? "",
+			civilization: tables.civilizations[0]?.name ?? "",
+			feature: tables.features[0]?.name ?? "",
+		};
+	}
+
+	onOpen(): void {
+		this.setTitle(`Add moon to ${this.planetName}`);
+		const { contentEl } = this;
+		const error = contentEl.createEl("p", { cls: "mod-warning" });
+		new Setting(contentEl)
+			.setName("Moon number")
+			.setDesc(`Moon 1 is closest to the planet. ${inUse(this.usedNumbers)}`.trim())
+			.addText((t) => t.setValue(String(this.form.number)).onChange((v) => (this.form.number = Number(v.trim()))));
+		new Setting(contentEl)
+			.setName("Name")
+			.setDesc("Leave empty for the placeholder name.")
+			.addText((t) => t.onChange((v) => (this.form.name = v)));
+
+		const sized: Setting[] = [];
+		const habitable: Setting[] = [];
+		const toggle = () => {
+			for (const s of sized) s.settingEl.toggle(hasMoonMap(this.form.kind));
+			for (const s of habitable) s.settingEl.toggle(this.form.kind === "habitable");
+		};
+		new Setting(contentEl).setName("Kind").addDropdown((d) => {
+			for (const row of MOON_TABLE) d.addOption(row.kind, row.name);
+			d.setValue(this.form.kind).onChange((v) => {
+				this.form.kind = v as MoonKind;
+				toggle();
+			});
+		});
+		sized.push(
+			new Setting(contentEl).setName("Size").addDropdown((d) => {
+				for (const size of MOON_SIZES) d.addOption(String(size.size), `${size.name}: ${size.description}`);
+				d.setValue(String(this.form.size)).onChange((v) => (this.form.size = Number(v)));
+			}),
+		);
+		const choice = (name: string, rows: readonly { name: string }[], key: "worldType" | "civilization" | "feature") =>
+			new Setting(contentEl).setName(name).addDropdown((d) => {
+				for (const row of rows) d.addOption(row.name, row.name);
+				d.setValue(this.form[key]).onChange((v) => (this.form[key] = v));
+			});
+		habitable.push(
+			choice("World type", tables.planetTypes, "worldType"),
+			choice("Civilization", tables.civilizations, "civilization"),
+			choice("Feature", tables.features, "feature"),
+		);
+		toggle();
+
+		new Setting(contentEl).addButton((b) =>
+			b
+				.setButtonText("Add moon")
+				.setCta()
+				.onClick(() => {
+					const problem = numberProblem("moon", this.form.number, this.usedNumbers);
+					if (problem) {
+						error.setText(problem);
+						return;
+					}
+					if (this.submitted) return;
+					this.submitted = true;
+					this.close();
+					this.onSubmit(this.form);
+				}),
+		);
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+export interface StationForm {
+	number: number;
+	name: string;
+	role: string;
+	count: string;
+}
+
+const OTHER_ROLE = "";
+
+/** Add station: a station, or a network of satellites, around a planet. */
+export class AddStationModal extends Modal {
+	private readonly form: StationForm;
+	private submitted = false;
+
+	constructor(
+		app: App,
+		private readonly planetName: string,
+		private readonly usedNumbers: readonly number[],
+		nextNumber: number,
+		private readonly onSubmit: (form: StationForm) => void,
+	) {
+		super(app);
+		this.form = { number: nextNumber, name: "", role: STATION_ROLES[0] ?? "Orbital station", count: "" };
+	}
+
+	onOpen(): void {
+		this.setTitle(`Add station to ${this.planetName}`);
+		const { contentEl } = this;
+		const error = contentEl.createEl("p", { cls: "mod-warning" });
+		new Setting(contentEl)
+			.setName("Station number")
+			.setDesc(inUse(this.usedNumbers))
+			.addText((t) => t.setValue(String(this.form.number)).onChange((v) => (this.form.number = Number(v.trim()))));
+		new Setting(contentEl)
+			.setName("Name")
+			.setDesc("Leave empty for the placeholder name.")
+			.addText((t) => t.onChange((v) => (this.form.name = v)));
+		let custom: Setting | undefined;
+		new Setting(contentEl).setName("Role").addDropdown((d) => {
+			for (const role of STATION_ROLES) d.addOption(role, role);
+			d.addOption(OTHER_ROLE, "Other…");
+			d.setValue(this.form.role).onChange((v) => {
+				this.form.role = v;
+				custom?.settingEl.toggle(v === OTHER_ROLE);
+			});
+		});
+		custom = new Setting(contentEl).setName("Your role").addText((t) => t.setPlaceholder("Mining platform").onChange((v) => (this.form.role = v)));
+		custom.settingEl.toggle(false);
+		new Setting(contentEl)
+			.setName("Count")
+			.setDesc("For a network of satellites: how many, as a number or text such as \"about 40\". Leave empty for a single station.")
+			.addText((t) => t.onChange((v) => (this.form.count = v)));
+
+		new Setting(contentEl).addButton((b) =>
+			b
+				.setButtonText("Add station")
+				.setCta()
+				.onClick(() => {
+					const problem = numberProblem("station", this.form.number, this.usedNumbers) ?? (this.form.role.trim() ? undefined : "Give the station a role.");
+					if (problem) {
+						error.setText(problem);
+						return;
+					}
+					if (this.submitted) return;
+					this.submitted = true;
+					this.close();
+					this.onSubmit(this.form);
 				}),
 		);
 	}

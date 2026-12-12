@@ -3,6 +3,7 @@
 import { formatHex, toSectorHex } from "./coordinates";
 import { orbitKinds, starKinds, tables, type OrbitKind, type StarKind } from "./generator";
 import { bodyScale, hasWorldMap, rollBodyScale, type BodyScale } from "./worlds";
+import { MOON_SIZES, MOON_TABLE, defaultMoonWorldType, hasMoonMap, moonKinds } from "./moons";
 
 export type Properties = Record<string, unknown>;
 /** Changes to make: a value to set, or undefined to remove the property. */
@@ -54,6 +55,25 @@ export function syncOrbit(fm: Properties, sectorSeed: number, spacerId: string):
 	return patch;
 }
 
+/**
+ * Properties to change so a moon note is consistent: a moon with a world map
+ * gets a world type and size if it lacks them, and its scale follows its size.
+ */
+export function syncMoon(fm: Properties, sectorSeed: number, spacerId: string): PropertyPatch {
+	const patch: PropertyPatch = {};
+	const kind = fm.kind;
+	if (!hasMoonMap(kind)) return patch;
+	if (text(fm.world_type) === undefined) patch.world_type = defaultMoonWorldType(kind);
+	let scale: BodyScale | undefined;
+	const size = sizeOf(fm);
+	if (size !== undefined) scale = bodyScale(size);
+	else if (fm.size === undefined || fm.size === null || fm.size === "") scale = rollBodyScale("moon", sectorSeed, spacerId);
+	if (scale) {
+		for (const [key, value] of Object.entries(scale)) if (fm[key] !== value) patch[key] = value;
+	}
+	return patch;
+}
+
 /** The star kind of a star from the generator's table, if it is one. */
 export function starKindOf(star: unknown): StarKind | undefined {
 	const name = text(star);
@@ -98,6 +118,14 @@ export function problems(type: string, fm: Properties): string[] {
 		check("feature", features);
 	} else if (type === "system") {
 		check("star_kind", starKinds);
+	} else if (type === "moon") {
+		check("kind", moonKinds);
+		if (hasMoonMap(fm.kind)) {
+			check("world_type", worldTypes);
+			if (fm.size !== undefined && fm.size !== null && fm.size !== "" && sizeOf(fm) === undefined) found.push(`size "${String(fm.size)}" isn't a whole number from 1 to ${MAX_SIZE}.`);
+		}
+		check("civilization", civilizations);
+		check("feature", features);
 	}
 	return found;
 }
@@ -112,6 +140,22 @@ function orbitSummary(fm: Properties): string[] {
 	const kind = text(fm.kind) ?? "";
 	const row = tables.orbits.find((o) => o.kind === kind);
 	const lines = [`**Orbit ${text(fm.orbit) ?? "?"}:** ${row ? described(row.name, row.tags) : kind}`];
+	lines.push(...worldLines(fm));
+	const size = sizeOf(fm);
+	if (size !== undefined && mapped(fm.kind)) {
+		const scale = bodyScale(size);
+		lines.push(`**Size:** ${size}, ${fmt(scale.diameter_km)} km across; map hexes of ${fmt(scale.hex_km)} km`);
+	}
+	const rings = text(fm.rings);
+	if (rings) lines.push(`**Rings:** ${rings}`);
+	const moons = Number(fm.moon_count);
+	if (fm.moon_count !== undefined && Number.isInteger(moons)) lines.push(`**Moons:** ${moons === 0 ? "none" : moons}`);
+	return lines;
+}
+
+/** Shared by moons and orbits: world type, civilization and feature lines. */
+function worldLines(fm: Properties): string[] {
+	const lines: string[] = [];
 	const worldType = text(fm.world_type);
 	if (worldType) {
 		const description = worldType === BARREN ? BARREN_DESCRIPTION : tables.planetTypes.find((p) => p.name === worldType)?.description;
@@ -121,11 +165,28 @@ function orbitSummary(fm: Properties): string[] {
 	if (civilization) lines.push(`**Civilization:** ${described(civilization, tables.civilizations.find((c) => c.name === civilization)?.tags)}`);
 	const feature = text(fm.feature);
 	if (feature) lines.push(`**Feature:** ${described(feature, tables.features.find((f) => f.name === feature)?.tags)}`);
+	return lines;
+}
+
+function moonSummary(fm: Properties): string[] {
+	const kind = text(fm.kind) ?? "";
+	const row = MOON_TABLE.find((m) => m.kind === kind);
+	const lines = [`**Moon ${text(fm.moon) ?? "?"}:** ${row ? described(row.name, row.tags) : kind}`, ...worldLines(fm)];
 	const size = sizeOf(fm);
-	if (size !== undefined && mapped(fm.kind)) {
+	if (size !== undefined && hasMoonMap(fm.kind)) {
 		const scale = bodyScale(size);
-		lines.push(`**Size:** ${size}, ${fmt(scale.diameter_km)} km across; map hexes of ${fmt(scale.hex_km)} km`);
+		const named = MOON_SIZES.find((m) => m.size === size);
+		lines.push(`**Size:** ${named ? `${named.name} (${size})` : size}, ${fmt(scale.diameter_km)} km across; map hexes of ${fmt(scale.hex_km)} km`);
+	} else if (kind === "asteroid") {
+		lines.push("**Size:** tiny");
 	}
+	return lines;
+}
+
+function stationSummary(fm: Properties): string[] {
+	const lines = [`**Station ${text(fm.station) ?? "?"}:** ${text(fm.role) ?? "Station"}`];
+	const count = text(fm.count);
+	if (count) lines.push(`**Count:** ${count}`);
 	return lines;
 }
 
@@ -161,6 +222,10 @@ export function summaryLines(type: string, fm: Properties): string[] {
 			return systemSummary(fm);
 		case "orbit":
 			return orbitSummary(fm);
+		case "moon":
+			return moonSummary(fm);
+		case "station":
+			return stationSummary(fm);
 		default:
 			return [];
 	}
