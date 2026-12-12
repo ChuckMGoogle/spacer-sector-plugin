@@ -349,6 +349,8 @@ Users can copy and edit them. This requires an Obsidian version with the Bases c
 
 Possible features, not scheduled. Each waits until there is a need for it.
 
+- **Moons in the web generator.** The web generator and its JSON export have no moons. If moons are back-ported to it, the export could carry them on each orbit (`moons: [{ number, kind, size, worldType, civilization, feature, customName, notes }]`, plus `rings` on a gas giant), and Import sector JSON would create and merge moon notes from them. The rules in `src/model/moons.ts` are pure and roll in a fixed, tested order, so the same dice give the same moons in both.
+
 - **Renumber orbits.** Deleting an orbit leaves a gap in the numbering, which is intended: an orbit number is a position around the star. A deliberate **Renumber orbits** command on a system note could close the gaps. It would:
   - rename the orbit notes still on placeholders and their map files;
   - change their `spacer_id`;
