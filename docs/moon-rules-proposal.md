@@ -39,6 +39,8 @@ Roll once per moon.
 - **Ice Moon:** its planet type is Frozen.
 - **Outpost or Artifact:** like the Derelict orbit, a place rather than a world.
 
+Space stations and satellites built around a planet are separate from these rolls. The player adds them, and they orbit closer in than Moon 1.
+
 ## 3. How big
 
 Roll once for each Barren, Ice, Volcanic or Habitable moon. A Captured Asteroid is always tiny, and an Outpost or Artifact has no size.
